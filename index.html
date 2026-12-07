@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Main Sentuh TK</title>
+<style>
+:root{--bg:#bfe6ff;--ink:#1b2a5c;--card:#fff;--sh:rgba(27,42,92,.22);--hit:#ffd43b;--ok:#c8f7dc;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a3d;--ink:#fff2c2;--card:#262f6b;--sh:rgba(0,0,0,.45);--ok:#2f7d5b}}
+:root[data-theme="dark"]{--bg:#141a3d;--ink:#fff2c2;--card:#262f6b;--sh:rgba(0,0,0,.45);--ok:#2f7d5b}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+header{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);height:76px;display:flex;align-items:center;gap:16px;padding:0 20px;z-index:5}
+#back,#clr{width:60px;height:60px;border:0;border-radius:20px;background:var(--card);font-size:30px;box-shadow:0 5px 0 var(--sh)}
+#q{flex:1;font-size:clamp(22px,3.4vw,40px);font-weight:700;text-align:center}
+#stars{font-size:clamp(20px,2.6vw,32px);font-weight:700;background:var(--hit);color:#1b2a5c;padding:8px 18px;border-radius:20px}
+main{position:absolute;inset:76px 0 0 0}
+.scr{display:none;position:absolute;inset:0}
+.scr.on{display:block}
+#menu.on{display:flex;flex-wrap:wrap;gap:28px;align-items:center;justify-content:center}
+.card{width:min(28vw,280px);min-width:150px;aspect-ratio:1;border:0;border-radius:36px;background:var(--card);color:var(--ink);font:inherit;box-shadow:0 8px 0 var(--sh);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:min(9vw,84px)}
+.card b{font-size:clamp(16px,2.2vw,26px);padding:0 10px;text-align:center}
+.card:active{transform:translateY(4px);box-shadow:0 4px 0 var(--sh)}
+#g1{position:absolute;inset:0;overflow:hidden}
+.bub{position:absolute;bottom:-170px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-size:46px;font-weight:700;text-shadow:0 2px 0 rgba(0,0,0,.25);box-shadow:inset -10px -10px 18px rgba(0,0,0,.16),inset 8px 8px 14px rgba(255,255,255,.35);animation:up linear forwards;touch-action:none}
+.bub small{font-size:11px;letter-spacing:1px;max-width:80%;text-align:center;line-height:1.1}
+@keyframes up{to{transform:translateY(-135vh)}}
+.bub.pop{transition:.2s;opacity:0;scale:1.7}
+.bub.bad{outline:8px solid #ff6f61}
+#s2.on{display:flex;flex-direction:column;justify-content:space-around;padding:10px 0 30px}
+.row{display:flex;justify-content:space-around;gap:12px}
+.slot,.food{width:min(21vw,190px);aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:min(10vw,88px)}
+.slot{border-radius:32px;background:var(--card);box-shadow:0 6px 0 var(--sh)}
+.slot.done{background:var(--ok);animation:hop .5s}
+.food{border-radius:50%;background:var(--hit);color:#000;box-shadow:0 6px 0 var(--sh);touch-action:none;cursor:grab;position:relative}
+@keyframes hop{40%{transform:translateY(-24px) scale(1.08)}}
+#s3 canvas{position:absolute;inset:0;touch-action:none}
+#mk{opacity:.5}
+#clr{position:absolute;right:20px;bottom:20px;z-index:2}
+#vn{display:none;position:absolute;left:20px;right:20px;bottom:16px;text-align:center;font-size:18px}
+@media (prefers-reduced-motion:reduce){.slot.done{animation:none}}
+</style>
+</head>
+<body>
+<header><button id="back" aria-label="Menu">🏠</button><div id="q">Main Sentuh</div><div id="stars">⭐ 0</div></header>
+<main>
+<section id="menu" class="scr on">
+<button class="card" data-g="1">🫧<b>Pecahkan Gelembung</b></button>
+<button class="card" data-g="2">🐰<b>Beri Makan Hewan</b></button>
+<button class="card" data-g="3">✏️<b>Jiplak Huruf</b></button>
+<div id="vn">Suara bahasa Indonesia belum terpasang di papan ini. Pasang lewat Pengaturan, Output text-to-speech, Layanan Ucapan Google, lalu pilih Instal data suara dan pilih Indonesia.</div>
+</section>
+<section id="s1" class="scr"><div id="g1"></div></section>
+<section id="s2" class="scr"></section>
+<section id="s3" class="scr"><canvas id="mk"></canvas><canvas id="dr"></canvas><button id="clr" aria-label="Ulangi">🗑️</button></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),rnd=n=>Math.floor(Math.random()*n),shuf=a=>[...a].sort(()=>Math.random()-.5);
+let ac,stars=0,stop=()=>{};
+function snd(f,d=.15,t='sine'){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.value=.15;o.connect(g);g.connect(ac.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.stop(ac.currentTime+d)}catch(e){}}
+const ok=()=>{snd(660);setTimeout(()=>snd(880),100);setTimeout(()=>snd(1100),200)},no=()=>snd(180,.25,'square');
+let VO=null;
+function pickVoice(){try{const v=speechSynthesis.getVoices().filter(x=>/^(id|in)([-_]|$)/i.test(x.lang)||/indones/i.test(x.name));VO=v.find(x=>/google|natural|online|neural/i.test(x.name))||v[0]||null;$('#vn').style.display=VO?'none':'block'}catch(e){}}
+try{speechSynthesis.onvoiceschanged=pickVoice;pickVoice();setTimeout(pickVoice,1500);setTimeout(pickVoice,4000)}catch(e){}
+function say(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='id-ID';if(VO)u.voice=VO;u.rate=.95;u.pitch=1.1;speechSynthesis.speak(u)}catch(e){}}
+const W=['','satu','dua','tiga','empat','lima','enam','tujuh','delapan','sembilan','sepuluh'];
+function star(){stars++;$('#stars').textContent='⭐ '+stars}
+const T=['Main Sentuh','Pecahkan Gelembung','Beri Makan Hewan','Jiplak Huruf'];
+function go(n){stop();stop=()=>{};try{speechSynthesis.cancel()}catch(e){}
+document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));
+$(n?'#s'+n:'#menu').classList.add('on');$('#q').textContent=T[n];
+if(n==1)g1();if(n==2)g2();if(n==3)requestAnimationFrame(g3)}
+$('#back').onclick=()=>go(0);
+document.querySelectorAll('.card').forEach(b=>b.onclick=()=>go(+b.dataset.g));
+
+/* 1. Gelembung angka */
+let target;
+function pick(){target=1+rnd(10);$('#q').textContent='Sentuh angka '+target+'!';say('Ayo sentuh angka '+W[target])}
+function spawn(){const a=$('#g1');if(a.children.length>14)return;
+const n=Math.random()<.35?target:1+rnd(10),s=100+rnd(50),b=document.createElement('div');
+b.className='bub';b.innerHTML=n+'<small>'+'●'.repeat(n)+'</small>';
+b.style.cssText='width:'+s+'px;height:'+s+'px;left:'+rnd(Math.max(1,a.clientWidth-s))+'px;background:hsl('+rnd(360)+' 75% 52%);animation-duration:'+(8+rnd(5))+'s';
+b.onpointerdown=e=>{e.preventDefault();
+if(n===target){ok();star();b.classList.add('pop');setTimeout(()=>b.remove(),200);pick()}
+else{no();b.classList.add('bad');setTimeout(()=>b.classList.remove('bad'),400)}};
+b.onanimationend=e=>{if(e.animationName==='up')b.remove()};a.appendChild(b)}
+function g1(){$('#g1').innerHTML='';pick();spawn();const t=setInterval(spawn,900);stop=()=>clearInterval(t)}
+
+/* 2. Beri makan hewan */
+const P=[['🐰','kelinci','🥕'],['🐵','monyet','🍌'],['🐱','kucing','🐟'],['🐶','anjing','🦴'],['🐮','sapi','🌿'],['🐝','lebah','🌸']];
+function g2(){const a=$('#s2');a.innerHTML='<div class="row" id="an"></div><div class="row" id="fd"></div>';
+const s=shuf(P).slice(0,4);let left=4;$('#q').textContent='Beri makan hewan yang lapar!';say('Beri makan hewan yang lapar');
+s.forEach(p=>{const d=document.createElement('div');d.className='slot';d.textContent=p[0];d.dataset.k=p[2];d.dataset.a=p[0];d.dataset.n=p[1];$('#an').appendChild(d)});
+shuf(s).forEach(p=>{const f=document.createElement('div');f.className='food';f.textContent=p[2];f.dataset.k=p[2];
+f.onpointerdown=e=>{e.preventDefault();f.setPointerCapture(e.pointerId);const ox=e.clientX,oy=e.clientY;f.style.transition='none';f.style.zIndex=9;
+f.onpointermove=m=>{f.style.transform='translate('+(m.clientX-ox)+'px,'+(m.clientY-oy)+'px) scale(1.2)'};
+f.onpointerup=u=>{f.onpointermove=f.onpointerup=null;
+const hit=[...document.querySelectorAll('.slot:not(.done)')].find(x=>{const q=x.getBoundingClientRect();return u.clientX>q.left&&u.clientX<q.right&&u.clientY>q.top&&u.clientY<q.bottom});
+if(hit&&hit.dataset.k===f.dataset.k){hit.classList.add('done');hit.textContent=hit.dataset.a+f.dataset.k;f.style.visibility='hidden';ok();star();say('Hore! '+hit.dataset.n+' sudah kenyang');
+if(--left===0)setTimeout(()=>{say('Hebat sekali!');g2()},1800)}
+else{if(hit)no();f.style.transition='transform .3s';f.style.transform='';f.style.zIndex=''}};
+f.onpointercancel=()=>{f.style.transform='';f.style.zIndex=''}};
+$('#fd').appendChild(f)})}
+
+/* 3. Jiplak huruf */
+const mk=$('#mk'),dr=$('#dr'),dc=dr.getContext('2d'),LET='ABCDEIKLMOSTU',pts={};let L,done=false;
+function g3(){const a=$('#s3'),w=a.clientWidth,h=a.clientHeight;mk.width=dr.width=w;mk.height=dr.height=h;
+L=LET[rnd(LET.length)];done=false;const x=mk.getContext('2d'),sz=Math.min(h*.95,w*.7);
+x.fillStyle='#7d79b0';x.font='bold '+sz+'px Arial,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(L,w/2,h/2+sz*.04);
+$('#q').textContent='Jiplak huruf '+L;say('Jiplak huruf '+L)}
+dr.onpointerdown=e=>{e.preventDefault();dr.setPointerCapture(e.pointerId);const r=dr.getBoundingClientRect();pts[e.pointerId]=[e.clientX-r.left,e.clientY-r.top]};
+dr.onpointermove=e=>{const p=pts[e.pointerId];if(!p||done)return;const r=dr.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+dc.strokeStyle='hsl('+(e.pointerId*70%360)+' 85% 55%)';dc.lineWidth=Math.max(28,dr.height*.05);dc.lineCap=dc.lineJoin='round';
+dc.beginPath();dc.moveTo(p[0],p[1]);dc.lineTo(x,y);dc.stroke();pts[e.pointerId]=[x,y]};
+dr.onpointerup=dr.onpointercancel=e=>{delete pts[e.pointerId];check()};
+$('#clr').onclick=()=>{dc.clearRect(0,0,dr.width,dr.height);done=false};
+function check(){if(done)return;const w=dr.width,h=dr.height,m=mk.getContext('2d').getImageData(0,0,w,h).data,d=dc.getImageData(0,0,w,h).data;
+let tot=0,cov=0,ink=0,out=0;
+for(let y=0;y<h;y+=4)for(let x=0;x<w;x+=4){const i=(y*w+x)*4,inM=m[i+3]>128,inD=d[i+3]>0;
+if(inM){tot++;if(inD)cov++}if(inD){ink++;if(!inM)out++}}
+if(tot&&cov/tot>.7&&out/Math.max(ink,1)<.55){done=true;ok();star();say('Hebat! Huruf '+L);setTimeout(()=>{dc.clearRect(0,0,w,h);g3()},2200)}}
+</script>
+</body>
+</html>
