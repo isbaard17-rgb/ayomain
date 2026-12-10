@@ -3,43 +3,69 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Okarina 12 Lubang (AC) – Kamera</title>
+<title>Piano Gesture Tangan</title>
 <style>
   body{margin:0;background:#15151a;color:#eee;font-family:system-ui,sans-serif;
        display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
   #wrap{position:relative;width:min(960px,100%);aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}
   canvas{width:100%;height:100%;display:block}
   video{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+  .card{position:absolute;background:rgba(20,20,28,.82);border:1px solid #3a3a48;border-radius:10px;
+        padding:8px 10px;width:190px;font-size:12px;line-height:1.35;pointer-events:none}
+  .card .emo{font-size:22px;line-height:1}
+  .card b{font-size:13px}
+  .tl{top:10px;left:10px} .tr{top:10px;right:10px}
+  .bl{bottom:10px;left:10px} .br{bottom:10px;right:10px}
   .bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
   button{padding:12px 20px;border:0;border-radius:8px;font-size:16px;cursor:pointer;background:#3a6ff7;color:#fff}
   button:disabled{opacity:.5}
-  #info{font-size:18px;min-height:1.4em;text-align:center}
+  #info{font-size:17px;min-height:1.4em;text-align:center}
   #err{color:#ff8080;font-size:14px;min-height:1em;text-align:center}
   small{opacity:.7;text-align:center;max-width:700px}
 </style>
 </head>
 <body>
-<h2>🪈 Okarina 12 Lubang (Alto C) – Buka Mulut untuk Tiup</h2>
+<h2>🎹 Piano Gesture Tangan</h2>
 
 <div id="wrap">
   <video id="video" playsinline muted></video>
   <canvas id="c" width="960" height="720"></canvas>
+
+  <div class="card tl">
+    <div class="emo">☝️</div>
+    <b>1 jari (telunjuk)</b><br>
+    Sentuhkan ujung telunjuk ke tuts di kiri atau kanan layar untuk membunyikannya.
+  </div>
+  <div class="card tr">
+    <div class="emo">✌️</div>
+    <b>2 jari</b><br>
+    Geser semua nada satu oktaf ke atas (+12) selama gesture ini ditahan.
+  </div>
+  <div class="card bl">
+    <div class="emo">🤟</div>
+    <b>3 jari</b><br>
+    Geser semua nada satu oktaf ke bawah (-12) selama gesture ini ditahan.
+  </div>
+  <div class="card br">
+    <div class="emo">✊ / 🖐️</div>
+    <b>Kepalan atau 4-5 jari</b><br>
+    Hentikan semua nada dari tangan tersebut.
+  </div>
 </div>
 
 <div class="bar">
   <button id="start">Mulai Kamera</button>
-  <button id="test">Tes Suara (C5)</button>
-  <button id="song">Mainkan Lagu Tes</button>
+  <button id="test">Tes Suara (C4)</button>
+  <button id="song">Mainkan Lagu Tes (Twinkle)</button>
 </div>
 <div id="info">Klik "Tes Suara" untuk memastikan audio berfungsi.</div>
 <div id="err"></div>
-<small>Buka mulut untuk meniup. Tutup lubang dengan ujung jari. Makin banyak lubang tertutup, nada makin rendah.</small>
+<small>Tuts kiri: C4 D4 E4 F4. Tuts kanan: G4 A4 B4 C5. Layar tengah dibiarkan kosong agar gambar tetap terlihat.</small>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
 <script>
-// ===== Elemen dan konstanta =====
+// ===== Elemen =====
 const video = document.getElementById('video');
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
@@ -47,122 +73,120 @@ const W = canvas.width, H = canvas.height;
 const info = document.getElementById('info');
 const errBox = document.getElementById('err');
 
-const HOLE_R = 26;
-const HOLES = [];
-for (let r = 0; r < 2; r++)
-  for (let c = 0; c < 6; c++)
-    HOLES.push({ x: W/2 + (c - 2.5) * 72, y: r === 0 ? 300 : 420 });
+// ===== Layout tuts (koordinat kanvas, sudah dicerminkan) =====
+const KEY_TOP = 0.34 * H;
+const KEY_H = 0.11 * H;
+const KEY_W = 130;
+const KEYS = [
+  { name: 'C4', midi: 60, x: 20,  row: 0 },
+  { name: 'D4', midi: 62, x: 20,  row: 1 },
+  { name: 'E4', midi: 64, x: 20,  row: 2 },
+  { name: 'F4', midi: 65, x: 20,  row: 3 },
+  { name: 'G4', midi: 67, x: W - 20 - KEY_W, row: 0 },
+  { name: 'A4', midi: 69, x: W - 20 - KEY_W, row: 1 },
+  { name: 'B4', midi: 71, x: W - 20 - KEY_W, row: 2 },
+  { name: 'C5', midi: 72, x: W - 20 - KEY_W, row: 3 },
+].map(k => ({ ...k, y: KEY_TOP + k.row * KEY_H, w: KEY_W, h: KEY_H - 6 }));
 
-const PAD_IDX = [3,4, 7,8, 11,12, 15,16, 19,20];
-
-// ===== Pemetaan nada =====
-const BASE_MIDI = 72;   // C5
-const CHART = {};       // isi dengan bagan fingering: bitmask -> nomor MIDI
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-
-function noteFor(mask, count) {
-  if (mask in CHART) return CHART[mask];
-  return BASE_MIDI + (12 - count);
-}
-const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const nameOf = m => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 
-// ===== Lagu =====
-// Format: [nama_nada, durasi_dalam_ketukan]. Nama nada: C4, D#5, A5, dst.
-// Ganti isinya dengan nada dari tutorial lagu. Contoh di bawah adalah tangga nada untuk tes.
-const MELODY = [
-  ["C5",1],["D5",1],["E5",1],["F5",1],
-  ["G5",1],["A5",1],["B5",1],["C6",2]
-];
-const BEAT_MS = 500;
-const NOTE_OFFSET = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
-function parseNote(s) {
-  const m = s.match(/^([A-G])(#?)(\d)$/);
-  return (parseInt(m[3]) + 1) * 12 + NOTE_OFFSET[m[1]] + (m[2] ? 1 : 0);
+function keyAt(x, y) {
+  const pad = 10;
+  return KEYS.find(k => x >= k.x - pad && x <= k.x + k.w + pad &&
+                        y >= k.y - pad && y <= k.y + k.h + pad) || null;
 }
 
-// ===== Sintesis bunyi (Web Audio) =====
-let ac = null, master, osc, osc2;
-let curMidi = null;
-
+// ===== Audio piano (Web Audio) =====
+let ac = null, master = null;
 function initAudio() {
   if (ac) return;
   ac = new (window.AudioContext || window.webkitAudioContext)();
-
   master = ac.createGain();
-  master.gain.value = 0;
+  master.gain.value = 0.5;
   master.connect(ac.destination);
-
-  const filt = ac.createBiquadFilter();
-  filt.type = 'lowpass'; filt.frequency.value = 2200; filt.Q.value = 0.7;
-  filt.connect(master);
-
-  osc = ac.createOscillator(); osc.type = 'sine';
-  osc2 = ac.createOscillator(); osc2.type = 'triangle';
-  const g2 = ac.createGain(); g2.gain.value = 0.25;
-  osc.connect(filt);
-  osc2.connect(g2); g2.connect(filt);
-
-  const lfo = ac.createOscillator(); lfo.frequency.value = 5.5;
-  const lfoGain = ac.createGain(); lfoGain.gain.value = 12;
-  lfo.connect(lfoGain);
-  lfoGain.connect(osc.detune);
-  lfoGain.connect(osc2.detune);
-
-  const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const noise = ac.createBufferSource();
-  noise.buffer = buf; noise.loop = true;
-  const bp = ac.createBiquadFilter();
-  bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 1.5;
-  const noiseGain = ac.createGain(); noiseGain.gain.value = 0.03;
-  noise.connect(bp); bp.connect(noiseGain); noiseGain.connect(filt);
-
-  osc.start(); osc2.start(); lfo.start(); noise.start();
 }
-
 async function ensureAudio() {
   initAudio();
   if (ac.state === 'suspended') await ac.resume();
 }
 
-function setNote(midi) {
-  if (!ac) return;
+// Satu nada piano: beberapa harmonik dengan peluruhan (decay)
+function startNote(midi) {
+  const f = mtof(midi);
   const now = ac.currentTime;
-  if (midi === null) {
-    master.gain.setTargetAtTime(0, now, 0.04);
-    curMidi = null;
-    return;
-  }
-  if (midi !== curMidi) {
-    const f = mtof(midi);
-    osc.frequency.setTargetAtTime(f, now, 0.015);
-    osc2.frequency.setTargetAtTime(f, now, 0.015);
-    curMidi = midi;
-  }
-  master.gain.setTargetAtTime(0.5, now, 0.02);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(0.5, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.12, now + 2.5);
+  g.connect(master);
+  const oscs = [];
+  [[1, 1], [2, 0.45], [3, 0.2], [4, 0.08]].forEach(([n, a]) => {
+    const o = ac.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = f * n;
+    const og = ac.createGain();
+    og.gain.value = a;
+    o.connect(og); og.connect(g);
+    o.start(now);
+    oscs.push(o);
+  });
+  return { g, oscs };
 }
 
-// ===== Override: saat tes atau lagu berjalan, kontrol jari/mulut dimatikan sementara =====
-let overrideUntil = 0;
+function stopNote(v) {
+  const now = ac.currentTime;
+  const cur = Math.max(v.g.gain.value, 0.0001);
+  v.g.gain.cancelScheduledValues(now);
+  v.g.gain.setValueAtTime(cur, now);
+  v.g.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+  v.oscs.forEach(o => o.stop(now + 0.3));
+}
+
+// ===== Voice gesture (nada yang sedang dibunyikan oleh tangan) =====
+const gVoices = new Map();   // midi -> voice
+let lastDesired = new Set(); // dihitung dari deteksi tangan
+let pressedBase = new Set(); // tuts yang disentuh (untuk highlight)
+
+function syncVoices(desired) {
+  if (!ac) return;
+  for (const [m, v] of gVoices) {
+    if (!desired.has(m)) { stopNote(v); gVoices.delete(m); }
+  }
+  for (const m of desired) {
+    if (!gVoices.has(m)) gVoices.set(m, startNote(m));
+  }
+}
+
+// ===== Tes suara & lagu =====
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let testMidi = null;
+let songMidi = null;
+let songPlaying = false;
 
 document.getElementById('test').onclick = async () => {
   try {
     await ensureAudio();
-    overrideUntil = performance.now() + 1000;
-    setNote(72);
-    info.textContent = 'Tes suara: C5 (1 detik)';
+    const v = startNote(60);
+    testMidi = 60;
+    info.textContent = 'Tes suara: C4';
     await sleep(1000);
-    setNote(null);
-    overrideUntil = 0;
+    stopNote(v);
+    testMidi = null;
   } catch (e) {
     errBox.textContent = 'Error audio: ' + e.message;
   }
 };
 
-let songPlaying = false;
+// Twinkle Twinkle Little Star (domain publik)
+// [nomor MIDI, durasi ketukan]
+const TWINKLE = [
+  [60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],
+  [65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2]
+];
+const BEAT_MS = 500;
+
 document.getElementById('song').onclick = async () => {
   if (songPlaying) return;
   try {
@@ -172,22 +196,37 @@ document.getElementById('song').onclick = async () => {
     return;
   }
   songPlaying = true;
-  overrideUntil = Infinity;
-  for (const [name, beats] of MELODY) {
-    const midi = parseNote(name);
-    info.textContent = `Lagu: ${name}`;
-    setNote(midi);
+  for (const [midi, beats] of TWINKLE) {
+    const v = startNote(midi);
+    songMidi = midi;
+    info.textContent = `Lagu: ${nameOf(midi)}`;
     await sleep(beats * BEAT_MS * 0.85);
-    setNote(null);
+    stopNote(v);
+    songMidi = null;
     await sleep(beats * BEAT_MS * 0.15);
   }
-  overrideUntil = 0;
   songPlaying = false;
   info.textContent = 'Lagu selesai.';
 };
 
+// ===== Klasifikasi gesture jari =====
+// Jari dianggap terangkat jika ujungnya lebih tinggi dari sendinya.
+function classify(lm) {
+  const up = [[8,6],[12,10],[16,14],[20,18]].map(([t, p]) => lm[t].y < lm[p].y ? 1 : 0);
+  const [i, m, r, k] = up;
+  const n = i + m + r + k;
+  if (i && !m && !r && !k) return 'one';
+  if (i && m && !r && !k) return 'two';
+  if (i && m && r && !k) return 'three';
+  if (n === 0) return 'fist';
+  return 'open';
+}
+const GESTURE_TEXT = { one: '1 jari', two: '2 jari', three: '3 jari', fist: 'kepalan', open: 'terbuka' };
+
 // ===== Deteksi tangan (MediaPipe Hands) =====
 let hands = null;
+let handsData = []; // [{g, tip:{x,y}}]
+
 function initHands() {
   if (typeof Hands === 'undefined') return false;
   hands = new Hands({
@@ -197,104 +236,80 @@ function initHands() {
     maxNumHands: 2, modelComplexity: 1,
     minDetectionConfidence: 0.6, minTrackingConfidence: 0.5
   });
-  hands.onResults(onResults);
+  hands.onResults(res => {
+    const list = res.multiHandLandmarks || [];
+    handsData = list.map(lm => ({
+      g: classify(lm),
+      tip: { x: (1 - lm[8].x) * W, y: lm[8].y * H },   // telunjuk, dicerminkan
+      lm: lm
+    }));
+  });
   return true;
 }
 
-// ===== Deteksi mulut terbuka (MediaPipe FaceMesh) =====
-let faceMesh = null;
-let mouthOpen = false;
-let mouthRatio = 0;
-function initFace() {
-  if (typeof FaceMesh === 'undefined') return false;
-  faceMesh = new FaceMesh({
-    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}`
+// ===== Loop utama: gambar, hitung nada, bunyikan =====
+let cameraOn = false;
+let octaveShift = 0;
+
+function loop() {
+  // Oktaf: gesture 2 jari naik, 3 jari turun
+  const gs = handsData.map(h => h.g);
+  octaveShift = gs.includes('two') ? 12 : gs.includes('three') ? -12 : 0;
+
+  // Nada dari tangan yang menunjuk satu jari
+  const desired = new Set();
+  pressedBase = new Set();
+  handsData.forEach(h => {
+    if (h.g !== 'one') return;
+    const key = keyAt(h.tip.x, h.tip.y);
+    if (key) {
+      pressedBase.add(key.midi);
+      desired.add(key.midi + octaveShift);
+    }
   });
-  faceMesh.setOptions({
-    maxNumFaces: 1, refineLandmarks: false,
-    minDetectionConfidence: 0.5, minTrackingConfidence: 0.5
-  });
-  faceMesh.onResults(onFace);
-  return true;
-}
+  if (cameraOn) syncVoices(desired);
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-function onFace(res) {
-  const lm = res.multiFaceLandmarks && res.multiFaceLandmarks[0];
-  if (!lm) {
-    mouthRatio = 0;
-    mouthOpen = false;
-    return;
-  }
-  // Jarak bibir atas-bawah bagian dalam dibagi lebar mata sebagai skala
-  mouthRatio = dist(lm[13], lm[14]) / dist(lm[33], lm[263]);
-  // Histeresis: buka di atas 0.25, tutup di bawah 0.12, agar tidak bergetar
-  if (mouthOpen) {
-    if (mouthRatio < 0.12) mouthOpen = false;
-  } else {
-    if (mouthRatio > 0.25) mouthOpen = true;
-  }
-}
-
-// ===== Gambar =====
-function drawHoles(covered) {
-  HOLES.forEach((h, k) => {
-    ctx.beginPath();
-    ctx.arc(h.x, h.y, HOLE_R, 0, Math.PI * 2);
-    ctx.fillStyle = covered[k] ? '#ff5a5a' : '#1b1b1b';
-    ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.font = '16px sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(k + 1, h.x, h.y);
-  });
-}
-
-let lastCovered = new Array(12).fill(false);
-
-function onResults(res) {
+  // Gambar frame kamera (dicerminkan)
   ctx.save();
   ctx.clearRect(0, 0, W, H);
-  ctx.translate(W, 0); ctx.scale(-1, 1);
-  ctx.drawImage(res.image, 0, 0, W, H);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  if (cameraOn && video.readyState >= 2) {
+    ctx.translate(W, 0); ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, W, H);
+  }
   ctx.restore();
 
-  ctx.save();
-  ctx.globalAlpha = 0.3;
-  ctx.fillStyle = '#c98a4b';
-  ctx.beginPath(); ctx.ellipse(W/2, 360, 340, 230, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-
-  const covered = new Array(12).fill(false);
-  const pads = [];
-  (res.multiHandLandmarks || []).forEach(lm => {
-    PAD_IDX.forEach(i => {
-      const p = { x: (1 - lm[i].x) * W, y: lm[i].y * H };
-      pads.push(p);
-      HOLES.forEach((h, k) => {
-        if (Math.hypot(p.x - h.x, p.y - h.y) < HOLE_R + 8) covered[k] = true;
-      });
-    });
+  // Tuts (kiri dan kanan)
+  KEYS.forEach(k => {
+    const lit = pressedBase.has(k.midi) || testMidi === k.midi || songMidi === k.midi;
+    ctx.fillStyle = lit ? '#ffd86b' : 'rgba(245,245,245,0.92)';
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(k.x, k.y, k.w, k.h, 10);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#222';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(k.name, k.x + k.w / 2, k.y + k.h / 2);
   });
 
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  pads.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2); ctx.fill(); });
-  drawHoles(covered);
-  lastCovered = covered;
-}
+  // Ujung telunjuk dan titik sendi tangan
+  handsData.forEach(h => {
+    ctx.fillStyle = h.g === 'one' ? '#ffd86b' : 'rgba(255,255,255,0.7)';
+    ctx.beginPath(); ctx.arc(h.tip.x, h.tip.y, 9, 0, Math.PI * 2); ctx.fill();
+  });
 
-// ===== Loop utama: nada diatur setiap frame =====
-function loop() {
-  const covered = lastCovered;
-  const count = covered.filter(Boolean).length;
-  const mask = covered.reduce((m, c, i) => c ? m | (1 << i) : m, 0);
-
-  if (performance.now() >= overrideUntil && !songPlaying) {
-    const target = mouthOpen ? noteFor(mask, count) : null;
-    setNote(target);
-    info.textContent = `Nada: ${target !== null ? nameOf(target) : '-'}  |  Lubang: ${count}/12  |  Mulut: ${mouthOpen ? 'TERBUKA (tiup)' : 'tertutup'}  (rasio ${mouthRatio.toFixed(2)})`;
+  // Status teks
+  const gText = handsData.length
+    ? handsData.map(h => GESTURE_TEXT[h.g]).join(', ')
+    : 'tidak ada tangan';
+  const notesText = [...desired].map(nameOf).join(' ') || '-';
+  if (!songPlaying && testMidi === null) {
+    info.textContent = `Nada: ${notesText}  |  Gesture: ${gText}  |  Oktaf: ${octaveShift >= 0 ? '+' : ''}${octaveShift / 12}`;
   }
+
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -307,24 +322,19 @@ document.getElementById('start').onclick = async () => {
     errBox.textContent = 'Error audio: ' + e.message;
     return;
   }
-  const okHands = initHands();
-  const okFace = initFace();
-  if (!okHands && !okFace) {
+  if (!initHands()) {
     errBox.textContent = 'MediaPipe gagal dimuat. Periksa koneksi internet. Tes Suara dan Lagu tetap bisa dipakai.';
     return;
   }
-  if (!okFace) errBox.textContent = 'FaceMesh gagal dimuat, deteksi mulut tidak aktif.';
   try {
     const cam = new Camera(video, {
-      onFrame: async () => {
-        if (hands) await hands.send({ image: video });
-        if (faceMesh) await faceMesh.send({ image: video });
-      },
+      onFrame: async () => { await hands.send({ image: video }); },
       width: 1280, height: 720
     });
     await cam.start();
+    cameraOn = true;
     document.getElementById('start').disabled = true;
-    if (okFace) errBox.textContent = '';
+    errBox.textContent = '';
   } catch (err) {
     errBox.textContent = 'Kamera gagal dibuka: ' + err.message;
   }
