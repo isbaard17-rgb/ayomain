@@ -13,14 +13,13 @@
   .bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
   button{padding:12px 20px;border:0;border-radius:8px;font-size:16px;cursor:pointer;background:#3a6ff7;color:#fff}
   button:disabled{opacity:.5}
-  #blow{background:#e8643a;user-select:none;touch-action:none}
   #info{font-size:18px;min-height:1.4em;text-align:center}
   #err{color:#ff8080;font-size:14px;min-height:1em;text-align:center}
   small{opacity:.7;text-align:center;max-width:700px}
 </style>
 </head>
 <body>
-<h2>🪈 Okarina 12 Lubang (Alto C) – Kontrol Jari</h2>
+<h2>🪈 Okarina 12 Lubang (Alto C) – Buka Mulut untuk Tiup</h2>
 
 <div id="wrap">
   <video id="video" playsinline muted></video>
@@ -29,15 +28,16 @@
 
 <div class="bar">
   <button id="start">Mulai Kamera</button>
-  <button id="test">Tes Suara</button>
-  <button id="blow">🌬️ Tahan untuk Tiup (atau Spasi)</button>
+  <button id="test">Tes Suara (C5)</button>
+  <button id="song">Mainkan Lagu Tes</button>
 </div>
 <div id="info">Klik "Tes Suara" untuk memastikan audio berfungsi.</div>
 <div id="err"></div>
-<small>Tutup lubang dengan ujung jari sampai menyentuh lingkaran. Makin banyak lubang tertutup, nada makin rendah. Tiup tanpa menutup lubang untuk nada tertinggi.</small>
+<small>Buka mulut untuk meniup. Tutup lubang dengan ujung jari. Makin banyak lubang tertutup, nada makin rendah.</small>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
 <script>
 // ===== Elemen dan konstanta =====
 const video = document.getElementById('video');
@@ -47,34 +47,42 @@ const W = canvas.width, H = canvas.height;
 const info = document.getElementById('info');
 const errBox = document.getElementById('err');
 
-// Layout 12 lubang (2 baris x 6) pada overlay.
-// Atur x/y agar sesuai posisi lubang okarina fisikmu.
 const HOLE_R = 26;
 const HOLES = [];
 for (let r = 0; r < 2; r++)
   for (let c = 0; c < 6; c++)
     HOLES.push({ x: W/2 + (c - 2.5) * 72, y: r === 0 ? 300 : 420 });
 
-// Titik jari yang dianggap menutup lubang (ujung dan sendi ujung tiap jari)
 const PAD_IDX = [3,4, 7,8, 11,12, 15,16, 19,20];
 
 // ===== Pemetaan nada =====
-// Placeholder: nada naik kromatik dari C5 sesuai jumlah lubang tertutup.
-// Isi CHART dengan bagan fingering aslimu: kunci = bitmask lubang tertutup
-// (bit ke-i = lubang i+1), nilai = nomor MIDI nada.
 const BASE_MIDI = 72;   // C5
-const CHART = {};
+const CHART = {};       // isi dengan bagan fingering: bitmask -> nomor MIDI
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 
 function noteFor(mask, count) {
   if (mask in CHART) return CHART[mask];
-  return BASE_MIDI + (12 - count);   // semua terbuka = C6, makin banyak tertutup makin rendah
+  return BASE_MIDI + (12 - count);
 }
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const nameOf = m => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
 
+// ===== Lagu =====
+// Format: [nama_nada, durasi_dalam_ketukan]. Nama nada: C4, D#5, A5, dst.
+// Ganti isinya dengan nada dari tutorial lagu. Contoh di bawah adalah tangga nada untuk tes.
+const MELODY = [
+  ["C5",1],["D5",1],["E5",1],["F5",1],
+  ["G5",1],["A5",1],["B5",1],["C6",2]
+];
+const BEAT_MS = 500;
+const NOTE_OFFSET = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function parseNote(s) {
+  const m = s.match(/^([A-G])(#?)(\d)$/);
+  return (parseInt(m[3]) + 1) * 12 + NOTE_OFFSET[m[1]] + (m[2] ? 1 : 0);
+}
+
 // ===== Sintesis bunyi (Web Audio) =====
-let ac = null, master, osc, osc2, filt, noiseGain;
+let ac = null, master, osc, osc2;
 let curMidi = null;
 
 function initAudio() {
@@ -85,7 +93,7 @@ function initAudio() {
   master.gain.value = 0;
   master.connect(ac.destination);
 
-  filt = ac.createBiquadFilter();
+  const filt = ac.createBiquadFilter();
   filt.type = 'lowpass'; filt.frequency.value = 2200; filt.Q.value = 0.7;
   filt.connect(master);
 
@@ -95,14 +103,12 @@ function initAudio() {
   osc.connect(filt);
   osc2.connect(g2); g2.connect(filt);
 
-  // Vibrato halus khas okarina
   const lfo = ac.createOscillator(); lfo.frequency.value = 5.5;
   const lfoGain = ac.createGain(); lfoGain.gain.value = 12;
   lfo.connect(lfoGain);
   lfoGain.connect(osc.detune);
   lfoGain.connect(osc2.detune);
 
-  // Suara napas (noise) saat meniup
   const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
   const d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -110,7 +116,7 @@ function initAudio() {
   noise.buffer = buf; noise.loop = true;
   const bp = ac.createBiquadFilter();
   bp.type = 'bandpass'; bp.frequency.value = 3000; bp.Q.value = 1.5;
-  noiseGain = ac.createGain(); noiseGain.gain.value = 0.03;
+  const noiseGain = ac.createGain(); noiseGain.gain.value = 0.03;
   noise.connect(bp); bp.connect(noiseGain); noiseGain.connect(filt);
 
   osc.start(); osc2.start(); lfo.start(); noise.start();
@@ -121,7 +127,6 @@ async function ensureAudio() {
   if (ac.state === 'suspended') await ac.resume();
 }
 
-// Mainkan nada (midi = null untuk diam)
 function setNote(midi) {
   if (!ac) return;
   const now = ac.currentTime;
@@ -139,44 +144,52 @@ function setNote(midi) {
   master.gain.setTargetAtTime(0.5, now, 0.02);
 }
 
-// ===== Input tiup =====
-let blowing = false;
-function setBlow(v) { blowing = v; }
+// ===== Override: saat tes atau lagu berjalan, kontrol jari/mulut dimatikan sementara =====
+let overrideUntil = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-window.addEventListener('keydown', async e => {
-  if (e.code === 'Space') {
-    e.preventDefault();
-    if (!e.repeat) { await ensureAudio(); setBlow(true); }
-  }
-});
-window.addEventListener('keyup', e => {
-  if (e.code === 'Space') setBlow(false);
-});
-
-const blowBtn = document.getElementById('blow');
-blowBtn.addEventListener('pointerdown', async e => {
-  e.preventDefault();
-  await ensureAudio();
-  setBlow(true);
-});
-['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
-  blowBtn.addEventListener(ev, () => setBlow(false)));
-
-// Tombol tes suara: C5 selama 1 detik
 document.getElementById('test').onclick = async () => {
-  await ensureAudio();
-  setNote(72);
-  info.textContent = 'Tes suara: C5 (1 detik)';
-  setTimeout(() => setNote(null), 1000);
+  try {
+    await ensureAudio();
+    overrideUntil = performance.now() + 1000;
+    setNote(72);
+    info.textContent = 'Tes suara: C5 (1 detik)';
+    await sleep(1000);
+    setNote(null);
+    overrideUntil = 0;
+  } catch (e) {
+    errBox.textContent = 'Error audio: ' + e.message;
+  }
 };
 
-// ===== Deteksi tangan (MediaPipe) =====
+let songPlaying = false;
+document.getElementById('song').onclick = async () => {
+  if (songPlaying) return;
+  try {
+    await ensureAudio();
+  } catch (e) {
+    errBox.textContent = 'Error audio: ' + e.message;
+    return;
+  }
+  songPlaying = true;
+  overrideUntil = Infinity;
+  for (const [name, beats] of MELODY) {
+    const midi = parseNote(name);
+    info.textContent = `Lagu: ${name}`;
+    setNote(midi);
+    await sleep(beats * BEAT_MS * 0.85);
+    setNote(null);
+    await sleep(beats * BEAT_MS * 0.15);
+  }
+  overrideUntil = 0;
+  songPlaying = false;
+  info.textContent = 'Lagu selesai.';
+};
+
+// ===== Deteksi tangan (MediaPipe Hands) =====
 let hands = null;
 function initHands() {
-  if (typeof Hands === 'undefined') {
-    errBox.textContent = 'MediaPipe gagal dimuat. Periksa koneksi internet. Tombol tiup dan Tes Suara tetap bisa dipakai.';
-    return false;
-  }
+  if (typeof Hands === 'undefined') return false;
   hands = new Hands({
     locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
   });
@@ -188,6 +201,43 @@ function initHands() {
   return true;
 }
 
+// ===== Deteksi mulut terbuka (MediaPipe FaceMesh) =====
+let faceMesh = null;
+let mouthOpen = false;
+let mouthRatio = 0;
+function initFace() {
+  if (typeof FaceMesh === 'undefined') return false;
+  faceMesh = new FaceMesh({
+    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}`
+  });
+  faceMesh.setOptions({
+    maxNumFaces: 1, refineLandmarks: false,
+    minDetectionConfidence: 0.5, minTrackingConfidence: 0.5
+  });
+  faceMesh.onResults(onFace);
+  return true;
+}
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function onFace(res) {
+  const lm = res.multiFaceLandmarks && res.multiFaceLandmarks[0];
+  if (!lm) {
+    mouthRatio = 0;
+    mouthOpen = false;
+    return;
+  }
+  // Jarak bibir atas-bawah bagian dalam dibagi lebar mata sebagai skala
+  mouthRatio = dist(lm[13], lm[14]) / dist(lm[33], lm[263]);
+  // Histeresis: buka di atas 0.25, tutup di bawah 0.12, agar tidak bergetar
+  if (mouthOpen) {
+    if (mouthRatio < 0.12) mouthOpen = false;
+  } else {
+    if (mouthRatio > 0.25) mouthOpen = true;
+  }
+}
+
+// ===== Gambar =====
 function drawHoles(covered) {
   HOLES.forEach((h, k) => {
     ctx.beginPath();
@@ -201,12 +251,13 @@ function drawHoles(covered) {
   });
 }
 
-// Kanvas dibuat langsung dari video (dicerminkan), agar tampil walau MediaPipe tidak ada
-function drawBase(source) {
+let lastCovered = new Array(12).fill(false);
+
+function onResults(res) {
   ctx.save();
   ctx.clearRect(0, 0, W, H);
   ctx.translate(W, 0); ctx.scale(-1, 1);
-  ctx.drawImage(source, 0, 0, W, H);
+  ctx.drawImage(res.image, 0, 0, W, H);
   ctx.restore();
 
   ctx.save();
@@ -214,12 +265,6 @@ function drawBase(source) {
   ctx.fillStyle = '#c98a4b';
   ctx.beginPath(); ctx.ellipse(W/2, 360, 340, 230, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
-}
-
-let lastCovered = new Array(12).fill(false);
-
-function onResults(res) {
-  drawBase(res.image);
 
   const covered = new Array(12).fill(false);
   const pads = [];
@@ -239,35 +284,47 @@ function onResults(res) {
   lastCovered = covered;
 }
 
-// Loop utama: nada diperbarui setiap frame, terlepas dari MediaPipe
+// ===== Loop utama: nada diatur setiap frame =====
 function loop() {
   const covered = lastCovered;
   const count = covered.filter(Boolean).length;
   const mask = covered.reduce((m, c, i) => c ? m | (1 << i) : m, 0);
-  const target = blowing ? noteFor(mask, count) : null;
 
-  setNote(target);
-
-  if (!hands || !video.videoWidth) {
-    // Tampilan kanvas tanpa kamera: hanya status
+  if (performance.now() >= overrideUntil && !songPlaying) {
+    const target = mouthOpen ? noteFor(mask, count) : null;
+    setNote(target);
+    info.textContent = `Nada: ${target !== null ? nameOf(target) : '-'}  |  Lubang: ${count}/12  |  Mulut: ${mouthOpen ? 'TERBUKA (tiup)' : 'tertutup'}  (rasio ${mouthRatio.toFixed(2)})`;
   }
-  info.textContent = `Nada: ${target !== null ? nameOf(target) : '-'}  |  Lubang tertutup: ${count}/12  |  ${blowing ? 'Meniup' : 'Diam'}`;
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 
 // ===== Mulai kamera =====
 document.getElementById('start').onclick = async () => {
-  await ensureAudio();
-  if (!initHands()) return;
+  try {
+    await ensureAudio();
+  } catch (e) {
+    errBox.textContent = 'Error audio: ' + e.message;
+    return;
+  }
+  const okHands = initHands();
+  const okFace = initFace();
+  if (!okHands && !okFace) {
+    errBox.textContent = 'MediaPipe gagal dimuat. Periksa koneksi internet. Tes Suara dan Lagu tetap bisa dipakai.';
+    return;
+  }
+  if (!okFace) errBox.textContent = 'FaceMesh gagal dimuat, deteksi mulut tidak aktif.';
   try {
     const cam = new Camera(video, {
-      onFrame: async () => { await hands.send({ image: video }); },
+      onFrame: async () => {
+        if (hands) await hands.send({ image: video });
+        if (faceMesh) await faceMesh.send({ image: video });
+      },
       width: 1280, height: 720
     });
     await cam.start();
     document.getElementById('start').disabled = true;
-    errBox.textContent = '';
+    if (okFace) errBox.textContent = '';
   } catch (err) {
     errBox.textContent = 'Kamera gagal dibuka: ' + err.message;
   }
