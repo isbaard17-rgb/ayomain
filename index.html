@@ -190,7 +190,7 @@ function onResults(res) {
   // Tentukan nada
   const count = covered.filter(Boolean).length;
   const mask = covered.reduce((m, c, i) => c ? m | (1 << i) : m, 0);
-  const target = (blowing && count > 0) ? noteFor(mask, count) : null;
+  const target = blowing ? noteFor(mask, count) : null;
 
   if (target === null) { stableMidi = null; stableCount = 0; setNote(null); }
   else updateNote(target);
