@@ -2,327 +2,1273 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Piano Gesture Tangan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ikan Peramal Interaktif</title>
 <style>
-  body{margin:0;background:#15151a;color:#eee;font-family:system-ui,sans-serif;
-       display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
-  #wrap{position:relative;width:min(960px,100%);aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}
-  canvas{width:100%;height:100%;display:block}
-  video{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
-  .card{position:absolute;background:rgba(20,20,28,.85);border:1px solid #3a3a48;border-radius:10px;
-        padding:8px 10px;width:215px;font-size:12px;line-height:1.5;pointer-events:none}
-  .card b{font-size:13px;display:block;margin-bottom:2px}
-  .tl{top:10px;left:10px} .tr{top:10px;right:10px}
-  .bl{bottom:10px;left:10px} .br{bottom:10px;right:10px}
-  .bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-  button{padding:12px 20px;border:0;border-radius:8px;font-size:16px;cursor:pointer;background:#3a6ff7;color:#fff}
-  button:disabled{opacity:.5}
-  #info{font-size:17px;min-height:1.4em;text-align:center}
-  #err{color:#ff8080;font-size:14px;min-height:1em;text-align:center}
-  small{opacity:.7;text-align:center;max-width:700px}
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #07031a; color: #fff;
+    font-family: "Comic Sans MS", "Comic Neue", "Chalkboard SE", "Marker Felt", system-ui, sans-serif;
+  }
+  #scene { position: fixed; inset: 0; z-index: 0; display: block; }
+
+  /* Garis fokus ala manga saat dramatis */
+  #focus {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0;
+    background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.9) 0deg 0.8deg, transparent 0.8deg 7deg);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 38%, #000 85%);
+    mask-image: radial-gradient(circle at 50% 50%, transparent 38%, #000 85%);
+  }
+  #focus.flash { animation: focusflash .5s ease-out; }
+  @keyframes focusflash { 0% { opacity: .85; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1); } }
+
+  /* Kotak narasi manga */
+  #cara {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%) rotate(-1deg); z-index: 3;
+    background: #fff; color: #111; border: 4px solid #111; box-shadow: 6px 6px 0 #111;
+    padding: 8px 20px; font-weight: 900; font-size: 18px; text-transform: uppercase;
+    letter-spacing: .5px; white-space: nowrap;
+  }
+
+  /* Balon bicara manga */
+  #bubble {
+    position: fixed; z-index: 4; width: min(520px, 90vw); left: 20px; bottom: 300px;
+    background-color: #fff; color: #111; border: 5px solid #111; border-radius: 28px;
+    box-shadow: 7px 7px 0 #111; padding: 22px 26px 18px;
+    font-size: 26px; line-height: 1.25; font-weight: 900; text-transform: uppercase; letter-spacing: .3px;
+    background-image: radial-gradient(rgba(0,0,0,.08) 1.2px, transparent 1.4px); background-size: 9px 9px;
+    opacity: 0; transform: scale(.8); transform-origin: left bottom;
+    transition: opacity .15s, transform .15s; pointer-events: none;
+  }
+  #bubble.show { opacity: 1; transform: scale(1); }
+  #bubble.shake { animation: shake .35s; }
+  @keyframes shake {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    20% { transform: translate(-5px, 2px) scale(1.02); }
+    40% { transform: translate(5px, -2px) scale(1.02); }
+    60% { transform: translate(-3px, 1px) scale(1.01); }
+    80% { transform: translate(3px, -1px) scale(1.01); }
+  }
+  #bubble::before {
+    content: ""; position: absolute; left: 30px; bottom: -42px; width: 56px; height: 48px;
+    background: #111; clip-path: polygon(0 0, 100% 0, 20% 100%);
+  }
+  #bubble::after {
+    content: ""; position: absolute; left: 37px; bottom: -28px; width: 42px; height: 36px;
+    background: #fff; clip-path: polygon(0 0, 100% 0, 18% 100%);
+  }
+  #to {
+    position: absolute; top: -20px; left: 20px; background: #111; color: #fff;
+    padding: 3px 14px; font-size: 15px; transform: rotate(-2deg); display: none;
+  }
+
+  /* Efek suara manga */
+  .sfx {
+    position: fixed; z-index: 5; pointer-events: none; font-weight: 900; font-size: 54px;
+    color: #facc15; -webkit-text-stroke: 3px #111; paint-order: stroke fill;
+    text-shadow: 4px 4px 0 #111; text-transform: uppercase; white-space: nowrap;
+    animation: sfx 1.1s ease-out forwards;
+  }
+  @keyframes sfx {
+    0% { transform: translate(-50%, -50%) scale(.2) rotate(var(--r)); opacity: 0; }
+    20% { transform: translate(-50%, -50%) scale(1.25) rotate(var(--r)); opacity: 1; }
+    70% { opacity: 1; }
+    100% { transform: translate(-50%, -95%) scale(1) rotate(var(--r)); opacity: 0; }
+  }
+
+  #setia {
+    position: fixed; left: 16px; top: 16px; z-index: 3; min-width: 230px;
+    background: #fff; color: #111; border: 4px solid #111; box-shadow: 5px 5px 0 #111;
+    padding: 8px 14px; font-size: 15px; font-weight: 800; transform: rotate(1deg);
+  }
+  #setia b { background: #111; color: #facc15; padding: 1px 8px; }
+  #setia div.row { margin-top: 3px; }
+
+  #panel {
+    position: fixed; right: 12px; bottom: 12px; z-index: 6; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+    background: rgba(0,0,0,.75); padding: 10px; border-radius: 12px; font-size: 14px; max-width: 94vw; font-family: system-ui, sans-serif;
+  }
+  #panel.hidden { display: none; }
+  #panel input { padding: 8px; border-radius: 8px; border: none; width: 130px; }
+  #panel input.wide { width: 210px; }
+  #panel button { padding: 8px 12px; border: none; border-radius: 8px; background: #a78bfa; color: #0b0716; font-weight: 700; cursor: pointer; }
+  #panel select { max-width: 190px; padding: 6px; border-radius: 8px; }
+  #voiceStatus { color: #facc15; }
+
+  #start {
+    position: fixed; inset: 0; z-index: 10; background: rgba(6,3,15,.92);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 38px; cursor: pointer; text-align: center; font-weight: 900;
+  }
+  #start.hidden { display: none; }
 </style>
 </head>
 <body>
-<h2>🎹 Piano Gesture Tangan</h2>
 
-<div id="wrap">
-  <video id="video" playsinline muted></video>
-  <canvas id="c" width="960" height="720"></canvas>
+<div id="start">Klik untuk memulai<br><small style="font-size:18px;opacity:.7;font-weight:400">Di OBS: klik kanan sumber → Interact</small></div>
+<div id="focus"></div>
+<div id="cara">Ketik NAMA TANGGAL-LAHIR, contoh: Budi 12-03 · LANJUT untuk ramalan berikutnya</div>
+<div id="setia"><b>PASIEN SETIA</b><div id="setiaList">Belum ada</div></div>
+<div id="bubble"><div id="to"></div><span id="btext"></span></div>
 
-  <div class="card tl">
-    <b>Kunci kiri</b>
-    ☝️ 1 jari → C4<br>
-    ✌️ 2 jari → D4<br>
-    🤟 3 jari → E4<br>
-    4 jari (tanpa jempol) → F4
-  </div>
-  <div class="card tr">
-    <b>Kunci kanan</b>
-    ✋ 5 jari terbuka → G4<br>
-    👍 Jempol saja → A4<br>
-    🤘 Telunjuk + kelingking → B4<br>
-    🤙 Jempol + kelingking → C5
-  </div>
-  <div class="card bl">
-    <b>Berhenti</b>
-    ✊ Kepalan → diam<br>
-    Tangan yang tidak membentuk gesture juga diam.
-  </div>
-  <div class="card br">
-    <b>Catatan</b>
-    Dua tangan bisa dimainkan bersamaan (akord).<br>
-    Layar tengah dibiarkan kosong.
-  </div>
+<div id="panel">
+  <input id="simUser" value="Penonton1" placeholder="Username">
+  <input id="simText" class="wide" placeholder="Komentar, misal: Budi 12-03">
+  <button id="simSend">Kirim</button>
+  <button id="simRandom" title="Tambah penonton acak">🎲</button>
+  <button id="soundBtn" title="Suara on/off (M)">🔊</button>
+  <select id="voiceSelect"></select>
+  <span id="voiceStatus"></span>
 </div>
 
-<div class="bar">
-  <button id="start">Mulai Kamera</button>
-  <button id="test">Tes Suara (C4)</button>
-  <button id="song">Mainkan Lagu Tes (Twinkle)</button>
-</div>
-<div id="info">Klik "Tes Suara" untuk memastikan audio berfungsi.</div>
-<div id="err"></div>
-
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-// ===== Elemen =====
-const video = document.getElementById('video');
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const W = canvas.width, H = canvas.height;
-const info = document.getElementById('info');
-const errBox = document.getElementById('err');
+// ===================================================================
+// Konfigurasi
+// ===================================================================
+const COOLDOWN_MS = 3000;
+const IDLE_MS = 25000;
+const WELCOME_NEW = true; // ikan menyapa penonton baru (memakai kredit ElevenLabs bila aktif)
+// ElevenLabs: isi key di sini (jangan dibagikan). Voice ID sudah diisi.
+const ELEVEN = { key: "", voiceId: "xChNffR8mWkGIrdSUYsg" };
 
-// ===== Mapping gesture -> nada =====
-// Kunci = pola jari [jempol, telunjuk, tengah, manis, kelingking], 1 = terangkat
-const GESTURE_MAP = {
-  '01000': { label: '1 jari',         midi: 60 }, // C4
-  '01100': { label: '2 jari',         midi: 62 }, // D4
-  '01110': { label: '3 jari',         midi: 64 }, // E4
-  '01111': { label: '4 jari',         midi: 65 }, // F4
-  '11111': { label: '5 jari',         midi: 67 }, // G4
-  '10000': { label: 'Jempol',         midi: 69 }, // A4
-  '01001': { label: 'Rock',           midi: 71 }, // B4
-  '10001': { label: 'Call me',        midi: 72 }, // C5
-  '00000': { label: 'Kepalan',        midi: null }
+// ===================================================================
+// Data teks
+// ===================================================================
+const DATA = {
+  pembuka: [
+    "Roh leluhur sedang menguap, jadi aku bacakan pelan-pelan, ya.",
+    "Bintang-bintang sedang tidur siang, tapi aku sudah melihat sesuatu...",
+    "Bola kristal ini sempat batuk tadi. Semoga hasilnya tetap jelas."
+  ],
+  isi: [
+    "Kamu akan menemukan uang di saku celana yang sudah lama tidak dipakai. Sisakan sedikit untuk jajan kucing tetangga.",
+    "Dalam waktu dekat, ada seseorang yang diam-diam memperhatikanmu dari grup keluarga.",
+    "Rezekimu datang dari arah yang tidak kamu duga, mungkin lewat paket yang salah alamat.",
+    "Hubunganmu akan membaik kalau kamu berhenti mengecek status seseorang setiap lima menit.",
+    "Kesehatanmu aman, asal jangan terlalu sering bilang nanti aja soal makan siang.",
+    "Kamu akan bertemu seseorang yang namanya mirip makanan favoritmu, dan dia ternyata juga menyukaimu."
+  ],
+  peringatan: [
+    "Hindari memakai warna kuning di hari Selasa.",
+    "Jangan memakai sandal jepit ke acara penting.",
+    "Jangan membalas pesan mantan sebelum minum air putih.",
+    "Di hari Jumat, jangan percaya siapa pun yang bilang cuma sebentar."
+  ],
+  penutup: [
+    "Ramalan ini tidak bertanggung jawab atas hasil apa pun, termasuk kucing yang kabur.",
+    "Ramalan ini gratis, jadi jangan menuntut ikannya, ya.",
+    "Sekian. Bola kristalku mau istirahat dulu."
+  ],
+  idle: [
+    "Ada yang berani diramal? Ketik nama dan tanggal lahirmu di bawah, ya.",
+    "Bola kristalku mulai berkedip... sepertinya ada yang sedang bingung di sana.",
+    "Ayo, jangan malu-malu. Roh-roh sudah bosan menunggu.",
+    "Malam ini ada yang akan menemukan sendok yang hilang sejak tahun lalu."
+  ],
+  umum: [
+    "Bola kristal berkata: seseorang di sini akan tersenyum tanpa alasan dalam lima menit.",
+    "Aku melihat kabar baik untuk besok, tapi ada yang lupa memeriksa ponselnya.",
+    "Hari ini ada yang akan menemukan kaus kaki pasangannya. Percayalah."
+  ],
+  poke: [
+    "Hih! Jangan colek-colek, sisikku geli!",
+    "Aduh! Aku sedang berkonsentrasi, tahu!",
+    "Eh? Siapa yang mencolek ikan peramal?"
+  ],
+  kokBisa: ["Karena aku sudah tiga ratus tahun mengamati media sosial."],
+  percaya: ["Bagus. Sekarang tolong isi pulsa dulu untuk biaya ritualnya."],
+  stop: ["Energiku sudah habis. Roh leluhur minta istirahat. Sampai jumpa!"],
+  ulang: ["Baik, bola kristalnya aku kocok ulang. Siap-siap, kali ini lebih ngawur!"],
+  belumAda: ["Kamu belum punya ramalan. Ketik dulu nama dan tanggal lahir, misalnya: Budi 12-03."],
+  sfxWake: ["ZING!", "FWOOSH!", "PYAR!", "TING!"],
+  sfxTawa: ["WKWKWK!", "HAHAHA!", "HEHEHE!"]
 };
 
-const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const nameOf = m => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
-const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+// ===================================================================
+// State
+// ===================================================================
+const sessions = new Map();
+const cooldown = new Map();
+const stats = new Map();
+const queue = [];
+let busy = false;
+let speaking = false;
+let wakeT = 0, flashT = 0, pokeT = 0;
+let lastActivity = Date.now();
+let lastViewerActivity = Date.now();
+let currentAudio = null;
+let soundOn = true;
+let idVoice = null;
+let availableIdVoices = [];
+let patientUser = null, patientT = 0;
+let lookUser = null, lookT = 0;
+let mood = "idle", moodT = 0;
+let hideTimer = null;
+let lastWelcome = 0, lastZzz = 0;
 
-// ===== Tuts visual (kiri dan kanan, tengah kosong) =====
-const KEY_TOP = 0.34 * H;
-const KEY_H = 0.11 * H;
-const KEY_W = 130;
-const KEYS = [
-  { name: 'C4', midi: 60, x: 20,         row: 0 },
-  { name: 'D4', midi: 62, x: 20,         row: 1 },
-  { name: 'E4', midi: 64, x: 20,         row: 2 },
-  { name: 'F4', midi: 65, x: 20,         row: 3 },
-  { name: 'G4', midi: 67, x: W - 20 - KEY_W, row: 0 },
-  { name: 'A4', midi: 69, x: W - 20 - KEY_W, row: 1 },
-  { name: 'B4', midi: 71, x: W - 20 - KEY_W, row: 2 },
-  { name: 'C5', midi: 72, x: W - 20 - KEY_W, row: 3 }
-].map(k => ({ ...k, y: KEY_TOP + k.row * KEY_H, w: KEY_W, h: KEY_H - 6 }));
+const $ = id => document.getElementById(id);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const shortName = s => (s.length > 14 ? s.slice(0, 13) + "…" : s);
 
-// ===== Audio piano (Web Audio) =====
-let ac = null, master = null;
-function initAudio() {
-  if (ac) return;
-  ac = new (window.AudioContext || window.webkitAudioContext)();
-  master = ac.createGain();
-  master.gain.value = 0.5;
-  master.connect(ac.destination);
-}
-async function ensureAudio() {
-  initAudio();
-  if (ac.state === 'suspended') await ac.resume();
-}
-
-function startNote(midi) {
-  const f = mtof(midi);
-  const now = ac.currentTime;
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.exponentialRampToValueAtTime(0.5, now + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.12, now + 2.5);
-  g.connect(master);
-  const oscs = [];
-  [[1, 1], [2, 0.45], [3, 0.2], [4, 0.08]].forEach(([n, a]) => {
-    const o = ac.createOscillator();
-    o.type = 'sine';
-    o.frequency.value = f * n;
-    const og = ac.createGain();
-    og.gain.value = a;
-    o.connect(og); og.connect(g);
-    o.start(now);
-    oscs.push(o);
+// ===================================================================
+// Suara: browser dan ElevenLabs
+// ===================================================================
+const PREFERRED_FEMALE = ["Gadis", "Damayanti", "Google Bahasa Indonesia"];
+function loadVoice() {
+  const voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+  availableIdVoices = voices.filter(v => v.lang.toLowerCase().startsWith("id"));
+  idVoice = availableIdVoices.find(v => PREFERRED_FEMALE.some(n => v.name.includes(n))) || availableIdVoices[0] || null;
+  const sel = $("voiceSelect");
+  sel.innerHTML = "";
+  availableIdVoices.forEach((v, i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = v.name; if (v === idVoice) o.selected = true;
+    sel.appendChild(o);
   });
-  return { g, oscs };
+  $("voiceStatus").textContent = idVoice ? "" : `Suara Indonesia belum terbaca (${voices.length} voice)`;
+}
+if ("speechSynthesis" in window) { loadVoice(); speechSynthesis.onvoiceschanged = loadVoice; }
+$("voiceSelect").onchange = e => { idVoice = availableIdVoices[e.target.value] || idVoice; };
+
+function speakAloud(text) {
+  if (!soundOn || !idVoice || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "id-ID"; u.voice = idVoice; u.pitch = 1.0; u.rate = 0.95;
+  window._lastUtterance = u;
+  speechSynthesis.speak(u);
 }
 
-function stopNote(v) {
-  const now = ac.currentTime;
-  const cur = Math.max(v.g.gain.value, 0.0001);
-  v.g.gain.cancelScheduledValues(now);
-  v.g.gain.setValueAtTime(cur, now);
-  v.g.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
-  v.oscs.forEach(o => o.stop(now + 0.3));
+async function getVoice(text) {
+  if (!soundOn) return null;
+  if (ELEVEN.key && ELEVEN.voiceId) {
+    try {
+      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVEN.voiceId}`, {
+        method: "POST",
+        headers: { "xi-api-key": ELEVEN.key, "Content-Type": "application/json", "Accept": "audio/mpeg" },
+        body: JSON.stringify({
+          text,
+          model_id: "eleven_v4",
+          voice_settings: { stability: 0.7, similarity_boost: 0.8, style: 0.0, use_speaker_boost: true }
+        })
+      });
+      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+      const audio = new Audio(URL.createObjectURL(await res.blob()));
+      await new Promise(r => audio.addEventListener("loadedmetadata", r, { once: true }));
+      return audio;
+    } catch (err) {
+      console.error("ElevenLabs gagal:", err);
+    }
+  }
+  speakAloud(text);
+  return null;
 }
 
-// Nada yang dibunyikan oleh gesture
-const voices = new Map(); // midi -> voice
-function syncVoices(desired) {
-  if (!ac) return;
-  for (const [m, v] of voices) {
-    if (!desired.has(m)) { stopNote(v); voices.delete(m); }
-  }
-  for (const m of desired) {
-    if (!voices.has(m)) voices.set(m, startNote(m));
+// ===================================================================
+// Efek manga: SFX, garis fokus, balon bicara
+// ===================================================================
+function sfx(text, x, y, color) {
+  const el = document.createElement("div");
+  el.className = "sfx";
+  el.textContent = text;
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  el.style.setProperty("--r", (Math.random() * 24 - 12) + "deg");
+  el.style.fontSize = (40 + Math.random() * 28) + "px";
+  if (color) el.style.color = color;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1200);
+}
+
+function focusFlash() {
+  const f = $("focus");
+  f.classList.remove("flash");
+  void f.offsetWidth;
+  f.classList.add("flash");
+}
+
+function showBubble(to, text) {
+  clearTimeout(hideTimer);
+  const b = $("bubble");
+  const tag = $("to");
+  if (to) { tag.textContent = "Untuk: " + to; tag.style.display = "block"; }
+  else { tag.style.display = "none"; }
+  $("btext").textContent = "";
+  b.classList.add("show");
+  if (/[!?]/.test(text)) {
+    b.classList.remove("shake");
+    void b.offsetWidth;
+    b.classList.add("shake");
   }
 }
 
-// ===== Tes suara & lagu =====
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let testMidi = null, songMidi = null, songPlaying = false;
+function hideBubbleLater() {
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => $("bubble").classList.remove("show"), 3500);
+}
 
-document.getElementById('test').onclick = async () => {
-  try {
-    await ensureAudio();
-    const v = startNote(60);
-    testMidi = 60;
-    await sleep(1000);
-    stopNote(v);
-    testMidi = null;
-  } catch (e) {
-    errBox.textContent = 'Error audio: ' + e.message;
+// ===================================================================
+// Antrean bicara
+// ===================================================================
+function speak(text, to) {
+  queue.push({ text, to: to || "" });
+  if (!busy) nextSpeech();
+}
+
+async function nextSpeech() {
+  if (queue.length === 0) { busy = false; hideBubbleLater(); return; }
+  busy = true;
+  const item = queue.shift();
+  wake();
+
+  const audio = await getVoice(item.text);
+  let interval = 34;
+  if (audio) {
+    if (currentAudio) currentAudio.pause();
+    currentAudio = audio;
+    audio.play();
+    if (isFinite(audio.duration) && audio.duration > 0) {
+      interval = Math.max(15, (audio.duration * 1000) / item.text.length);
+    }
   }
-};
 
-// Twinkle Twinkle Little Star (domain publik): [nomor MIDI, ketukan]
-const TWINKLE = [
-  [60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],
-  [65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2]
-];
-const BEAT_MS = 500;
+  showBubble(item.to, item.text);
+  speaking = true;
+  const out = $("btext");
+  let i = 0;
+  const timer = setInterval(() => {
+    out.textContent += item.text[i++];
+    if (i >= item.text.length) {
+      clearInterval(timer);
+      speaking = false;
+      setTimeout(nextSpeech, 1500);
+    }
+  }, interval);
+}
 
-document.getElementById('song').onclick = async () => {
-  if (songPlaying) return;
-  try {
-    await ensureAudio();
-  } catch (e) {
-    errBox.textContent = 'Error audio: ' + e.message;
+function wake() {
+  wakeT = 1.2; flashT = 1;
+  focusFlash();
+  const p = toScreenObj(fishHead);
+  sfx(pick(DATA.sfxWake), p.x + 90, p.y - 120);
+}
+
+// ===================================================================
+// Logika ramalan
+// ===================================================================
+function setPatient(user, seconds) { patientUser = user; patientT = seconds || 30; }
+
+function startReading(user, name) {
+  const pieces = [pick(DATA.pembuka), pick(DATA.isi)];
+  sessions.set(user, { name, step: 1 });
+  setPatient(user, 40);
+  speak(`${name}. ${pieces.join(" ")}`, name);
+}
+
+function continueReading(user) {
+  const s = sessions.get(user);
+  if (!s) { speak(pick(DATA.belumAda), shortName(user)); return; }
+  s.step++;
+  setPatient(user, 40);
+  const piece = s.step >= 6 ? pick(DATA.penutup) : pick([pick(DATA.isi), pick(DATA.peringatan)]);
+  speak(piece, s.name);
+  if (s.step >= 6) { sessions.delete(user); patientT = 6; setMood("happy", 3); }
+}
+
+function reroll(user) {
+  const s = sessions.get(user);
+  if (!s) { speak(pick(DATA.belumAda), shortName(user)); return; }
+  speak(pick(DATA.ulang), s.name);
+  setTimeout(() => startReading(user, s.name), 400);
+}
+
+function renderLeaderboard() {
+  const top = [...stats.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const list = $("setiaList");
+  list.innerHTML = "";
+  if (top.length === 0) { list.textContent = "Belum ada"; return; }
+  top.forEach(([name, n], idx) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.textContent = `${idx + 1}. ${shortName(name)} (${n})`;
+    list.appendChild(row);
+  });
+}
+
+// ===================================================================
+// Pintu masuk komentar
+// ===================================================================
+function handleComment(user, raw) {
+  const text = String(raw || "").trim();
+  if (!text || !user) return;
+  lastViewerActivity = Date.now();
+
+  // Setiap penonton yang berkomentar memunculkan karakternya sendiri
+  const avatar = ensureViewer(user);
+  showViewerBubble(avatar, text);
+  reactToText(avatar, text);
+
+  const now = Date.now();
+  if (now - (cooldown.get(user) || 0) < COOLDOWN_MS) return;
+  cooldown.set(user, now);
+  lastActivity = now;
+
+  const up = text.toUpperCase().replace(/\s+/g, " ");
+  if (up === "LANJUT") {
+    if (!sessions.has(user)) return;
+    stats.set(user, (stats.get(user) || 0) + 1);
+    renderLeaderboard(); continueReading(user); return;
+  }
+  if (up === "KOK BISA") { setMood("think", 2); speak(pick(DATA.kokBisa), shortName(user)); return; }
+  if (up === "PERCAYA") { setMood("happy", 2.5); speak(pick(DATA.percaya), shortName(user)); return; }
+  if (up === "STOP") {
+    if (sessions.has(user)) { sessions.delete(user); patientT = 4; speak(pick(DATA.stop), shortName(user)); }
     return;
   }
-  songPlaying = true;
-  for (const [midi, beats] of TWINKLE) {
-    const v = startNote(midi);
-    songMidi = midi;
-    info.textContent = `Lagu: ${nameOf(midi)}`;
-    await sleep(beats * BEAT_MS * 0.85);
-    stopNote(v);
-    songMidi = null;
-    await sleep(beats * BEAT_MS * 0.15);
-  }
-  songPlaying = false;
-  info.textContent = 'Lagu selesai.';
-};
+  if (up === "ULANG") { if (sessions.has(user)) reroll(user); return; }
 
-// ===== Klasifikasi gesture =====
-function classify(lm) {
-  const d = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y);
-  // Jempol terangkat jika ujungnya lebih jauh dari pangkal telunjuk daripada sendi tengahnya
-  const thumb = d(4, 5) > d(2, 5) ? 1 : 0;
-  // Jari terangkat jika ujungnya lebih jauh dari pergelangan daripada sendi tengahnya
-  const up = (tip, pip) => (d(tip, 0) > d(pip, 0) ? 1 : 0);
-  const pattern = [thumb, up(8, 6), up(12, 10), up(16, 14), up(20, 18)].join('');
-  return GESTURE_MAP[pattern] || { label: '?', midi: null };
+  const m = text.match(/^([A-Za-zÀ-ÿ ]{2,15}?)\s+(\d{1,2})[-\/.](\d{1,2})$/);
+  if (m) {
+    const day = Number(m[2]), month = Number(m[3]);
+    if (day < 1 || day > 31 || month < 1 || month > 12) return;
+    stats.set(user, (stats.get(user) || 0) + 1);
+    renderLeaderboard();
+    startReading(user, m[1].trim());
+  }
+}
+window.handleComment = handleComment;
+
+function reactToText(avatar, text) {
+  const low = text.toLowerCase();
+  const p = toScreenObj(avatar.group);
+  if (/wk|haha|hehe|lol|😂|🤣/.test(low)) sfx(pick(DATA.sfxTawa), p.x, p.y - 150, "#7dd3fc");
+  else if (/❤|love|cinta|sayang/.test(low)) sfx("♥♥♥", p.x, p.y - 150, "#fb7185");
+  else if (low.includes("percaya")) sfx("HAH?!", p.x, p.y - 150, "#fca5a5");
 }
 
-// ===== Deteksi tangan (MediaPipe Hands) =====
-let hands = null;
-let handsData = []; // [{label, midi, tip}]
+// Idle: ikan menyapa sendiri kalau sepi
+setInterval(() => {
+  if (Date.now() - lastActivity > IDLE_MS && !busy && queue.length === 0) {
+    speak(pick(DATA.idle));
+    lastActivity = Date.now();
+  }
+}, 1000);
 
-function initHands() {
-  if (typeof Hands === 'undefined') return false;
-  hands = new Hands({
-    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+// ===================================================================
+// ===================== DUNIA 3D (three.js) =========================
+// ===================================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.domElement.id = "scene";
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0425);
+scene.fog = new THREE.FogExp2(0x0b0425, 0.028);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 3.4, 10.5);
+camera.lookAt(0, 1.6, 0);
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Material toon + outline hitam (nuansa manga) ----------
+const toonGradient = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.LuminanceFormat);
+toonGradient.minFilter = toonGradient.magFilter = THREE.NearestFilter;
+toonGradient.needsUpdate = true;
+const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0x120a24, side: THREE.BackSide });
+
+function toon(geo, color, outline) {
+  const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color, gradientMap: toonGradient }));
+  const o = outline === undefined ? 0.05 : outline;
+  if (o > 0) {
+    const line = new THREE.Mesh(geo, OUTLINE_MAT);
+    line.scale.setScalar(1 + o);
+    mesh.add(line);
+  }
+  mesh.castShadow = true;
+  return mesh;
+}
+const basic = (geo, color) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color }));
+
+// ---------- Cahaya ----------
+scene.add(new THREE.AmbientLight(0x8b6fd0, 0.75));
+const keyLight = new THREE.DirectionalLight(0xffffff, 0.95);
+keyLight.position.set(-4, 8, 6);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.left = -9; keyLight.shadow.camera.right = 9;
+keyLight.shadow.camera.top = 9; keyLight.shadow.camera.bottom = -9;
+scene.add(keyLight);
+const ballLight = new THREE.PointLight(0x8b5cf6, 2.4, 10);
+ballLight.position.set(2.4, 2, 2);
+scene.add(ballLight);
+
+// ---------- Panggung ----------
+const floor = new THREE.Mesh(new THREE.CircleGeometry(18, 64), new THREE.MeshStandardMaterial({ color: 0x150838, roughness: 0.95 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const stage = new THREE.Mesh(new THREE.CircleGeometry(8.6, 64), new THREE.MeshStandardMaterial({ color: 0x2a1260, roughness: 0.9 }));
+stage.rotation.x = -Math.PI / 2; stage.position.y = 0.01; stage.receiveShadow = true; scene.add(stage);
+
+const stageRim = new THREE.Mesh(new THREE.RingGeometry(8.4, 8.65, 96), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }));
+stageRim.rotation.x = -Math.PI / 2; stageRim.position.y = 0.02; scene.add(stageRim);
+
+// Bintang dan bulan
+const starPos = [];
+for (let i = 0; i < 700; i++) starPos.push((Math.random() - 0.5) * 80, Math.random() * 32 + 2, -Math.random() * 40 - 8);
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.1, transparent: true, opacity: 0.85 })));
+
+function glowTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, "rgba(255,255,255,1)");
+  gr.addColorStop(0.35, "rgba(255,255,255,0.35)");
+  gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+const glowTex = glowTexture();
+
+const moon = basic(new THREE.SphereGeometry(2.4, 40, 40), 0xfff3c4);
+moon.position.set(8, 8.5, -16); scene.add(moon);
+const moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfde68a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+moonGlow.scale.set(12, 12, 1); moonGlow.position.copy(moon.position); scene.add(moonGlow);
+
+// ---------- Bola kristal ----------
+const BALL_POS = new THREE.Vector3(2.5, 0, 0.3);
+const crystalGroup = new THREE.Group();
+crystalGroup.position.copy(BALL_POS);
+scene.add(crystalGroup);
+
+const stand = toon(new THREE.CylinderGeometry(0.55, 0.85, 0.6, 48), 0x5b3416, 0.04);
+stand.position.y = 0.3; stand.receiveShadow = true; crystalGroup.add(stand);
+const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.25, emissive: 0x854d0e, emissiveIntensity: 0.4 });
+const goldRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 16, 64), goldMat);
+goldRing.rotation.x = Math.PI / 2; goldRing.position.y = 0.62; crystalGroup.add(goldRing);
+
+const crystal = new THREE.Mesh(
+  new THREE.SphereGeometry(0.95, 64, 64),
+  new THREE.MeshPhysicalMaterial({
+    color: 0x7c3aed, transparent: true, opacity: 0.5, roughness: 0.05, clearcoat: 1,
+    emissive: 0x6d28d9, emissiveIntensity: 0.6
+  })
+);
+crystal.position.y = 1.6; crystalGroup.add(crystal);
+const crystalOutline = new THREE.Mesh(new THREE.SphereGeometry(0.95, 48, 48), OUTLINE_MAT);
+crystalOutline.scale.setScalar(1.04); crystalOutline.position.y = 1.6; crystalGroup.add(crystalOutline);
+
+const core = new THREE.Mesh(new THREE.SphereGeometry(0.5, 32, 32), new THREE.MeshBasicMaterial({ color: 0xe9d5ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+core.position.y = 1.6; crystalGroup.add(core);
+
+const orbitPos = [];
+for (let i = 0; i < 240; i++) {
+  const r = 1.3 + Math.random() * 0.6, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+  orbitPos.push(r * Math.sin(ph) * Math.cos(th), 1.6 + r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
+}
+const orbitGeo = new THREE.BufferGeometry();
+orbitGeo.setAttribute("position", new THREE.Float32BufferAttribute(orbitPos, 3));
+const orbit = new THREE.Points(orbitGeo, new THREE.PointsMaterial({ color: 0xe9d5ff, size: 0.05, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+crystalGroup.add(orbit);
+
+const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x8b5cf6, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+glow.scale.set(5, 5, 1); glow.position.y = 1.6; crystalGroup.add(glow);
+
+// Kartu tarot melayang
+function makeCardTexture(symbol, hue) {
+  const c = document.createElement("canvas");
+  c.width = 200; c.height = 320;
+  const g = c.getContext("2d");
+  g.fillStyle = "#f8ecd0"; g.fillRect(0, 0, 200, 320);
+  g.strokeStyle = hue; g.lineWidth = 10; g.strokeRect(8, 8, 184, 304);
+  g.fillStyle = "#1e1b4b"; g.font = "bold 120px serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(symbol, 100, 160);
+  return new THREE.CanvasTexture(c);
+}
+const cards = ["★", "☾", "☀"].map((s, i) => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.88), new THREE.MeshBasicMaterial({ map: makeCardTexture(s, ["#a855f7", "#0ea5e9", "#f59e0b"][i]), side: THREE.DoubleSide }));
+  scene.add(m);
+  return m;
+});
+
+// Asap
+const smokes = [];
+for (let i = 0; i < 14; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xa78bfa, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.userData = { base: (Math.random() - 0.5) * 1.2, phase: Math.random() * 3, speed: 0.35 + Math.random() * 0.2 };
+  scene.add(s); smokes.push(s);
+}
+
+// Lilin
+function makeCandle(x, z) {
+  const g = new THREE.Group();
+  const body = toon(new THREE.CylinderGeometry(0.12, 0.14, 0.9, 24), 0xfef3c7, 0.08);
+  body.position.y = 0.45;
+  const flame = basic(new THREE.ConeGeometry(0.08, 0.22, 16), 0xfb923c);
+  flame.position.y = 1.0;
+  const light = new THREE.PointLight(0xfb923c, 1.2, 5);
+  light.position.y = 1.15;
+  g.add(body, flame, light);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  return { light, flame };
+}
+const candles = [makeCandle(-5.2, -1.4), makeCandle(5.6, -1.6)];
+
+// Tempat duduk pasien (karpet bercahaya)
+const PATIENT_POS = new THREE.Vector3(-0.2, 0, 2.5);
+const seat = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.9, 64), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+seat.rotation.x = -Math.PI / 2; seat.position.set(PATIENT_POS.x, 0.03, PATIENT_POS.z); scene.add(seat);
+const seatFill = new THREE.Mesh(new THREE.CircleGeometry(0.7, 48), new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.3 }));
+seatFill.rotation.x = -Math.PI / 2; seatFill.position.set(PATIENT_POS.x, 0.025, PATIENT_POS.z); scene.add(seatFill);
+
+// ===================================================================
+// Karakter utama: ikan peramal
+// ===================================================================
+const fish = new THREE.Group();
+fish.position.set(-2.7, 0, 0);
+fish.rotation.y = 0.3;
+fish.scale.setScalar(1.15);
+scene.add(fish);
+
+const ORANGE = 0xff8a3d, CREAM = 0xfff1c9, PINK = 0xff7aa8, NAVY = 0x241056;
+
+const body = toon(new THREE.SphereGeometry(1, 56, 40), ORANGE, 0.045);
+body.scale.set(1.2, 1.0, 0.85); body.position.y = 1.6; fish.add(body);
+
+const belly = toon(new THREE.SphereGeometry(1, 40, 28), CREAM, 0);
+belly.scale.set(0.95, 0.6, 0.72); belly.position.set(0.05, 1.22, 0.2); fish.add(belly);
+
+for (let i = 0; i < 7; i++) {
+  const sc = toon(new THREE.SphereGeometry(0.1, 12, 10), 0xffb26b, 0);
+  const a = (i / 7) * Math.PI * 2;
+  sc.position.set(-0.55 + Math.cos(a) * 0.35, 1.6 + Math.sin(a) * 0.33, 0.78);
+  sc.scale.set(1, 1, 0.3);
+  fish.add(sc);
+}
+
+// Ekor
+const tail = new THREE.Group();
+tail.position.set(0, 1.6, 0);
+fish.add(tail);
+const tailFin = toon(new THREE.ConeGeometry(0.6, 1.0, 24), 0xff6b1a, 0.05);
+tailFin.rotation.z = Math.PI / 2; tailFin.scale.set(1, 1, 0.35); tailFin.position.x = -1.75;
+tail.add(tailFin);
+
+// Sirip punggung dan bawah
+const dorsal = toon(new THREE.ConeGeometry(0.42, 0.85, 3), 0xff6b1a, 0.05);
+dorsal.position.set(0.1, 2.5, 0); dorsal.scale.set(1.2, 1, 0.25); fish.add(dorsal);
+const anal = toon(new THREE.ConeGeometry(0.3, 0.6, 3), 0xff6b1a, 0.05);
+anal.rotation.z = Math.PI; anal.position.set(-0.3, 0.82, 0); anal.scale.set(1.2, 1, 0.25); fish.add(anal);
+
+// Kepala (pivot wajah, topi, kumis)
+const head = new THREE.Group();
+head.position.set(0.5, 1.85, 0.62);
+fish.add(head);
+const fishHead = new THREE.Object3D();
+fishHead.position.set(0, -0.1, 0.4);
+head.add(fishHead);
+
+function makeEye(x) {
+  const eye = new THREE.Group();
+  eye.position.set(x, 0.12, 0.4);
+  const white = toon(new THREE.SphereGeometry(0.2, 24, 24), 0xffffff, 0.12);
+  white.scale.set(1, 1.1, 0.55); eye.add(white);
+  const pupilG = new THREE.Group();
+  pupilG.position.z = 0.08; eye.add(pupilG);
+  const pupil = basic(new THREE.SphereGeometry(0.12, 16, 16), 0x1a0b2e);
+  pupil.scale.set(1, 1.1, 0.5); pupilG.add(pupil);
+  const hi1 = basic(new THREE.SphereGeometry(0.05, 10, 10), 0xffffff); hi1.position.set(0.05, 0.07, 0.06); pupilG.add(hi1);
+  const hi2 = basic(new THREE.SphereGeometry(0.025, 8, 8), 0xffffff); hi2.position.set(-0.04, -0.05, 0.06); pupilG.add(hi2);
+  head.add(eye);
+  return { eye, pupilG };
+}
+const eyeL = makeEye(-0.22), eyeR = makeEye(0.22);
+
+function makeBrow(x) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, 0.42, 0.42);
+  const b = basic(new THREE.BoxGeometry(0.26, 0.05, 0.04), 0x1a0b2e);
+  pivot.add(b); head.add(pivot);
+  return pivot;
+}
+const browL = makeBrow(-0.22), browR = makeBrow(0.22);
+
+const cheekL = toon(new THREE.SphereGeometry(0.1, 14, 12), PINK, 0);
+cheekL.scale.set(1.2, 0.7, 0.4); cheekL.position.set(-0.38, -0.08, 0.36); head.add(cheekL);
+const cheekR = cheekL.clone(); cheekR.position.x = 0.38; head.add(cheekR);
+
+const mouth = basic(new THREE.SphereGeometry(0.1, 16, 12), 0x5b0f1e);
+mouth.scale.set(1, 0.6, 0.5); mouth.position.set(0, -0.2, 0.42); mouth.visible = false; head.add(mouth);
+const smile = basic(new THREE.TorusGeometry(0.11, 0.022, 8, 24, Math.PI), 0x5b0f1e);
+smile.rotation.z = Math.PI; smile.position.set(0, -0.12, 0.43); head.add(smile);
+
+// Kumis ikan
+function makeWhisker(side) {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.25 * side, -0.18, 0.4),
+    new THREE.Vector3(0.7 * side, -0.05, 0.38),
+    new THREE.Vector3(1.1 * side, -0.35, 0.3),
+    new THREE.Vector3(1.4 * side, -0.25, 0.2)
+  ]);
+  const m = basic(new THREE.TubeGeometry(curve, 20, 0.022, 6, false), 0xffd166);
+  head.add(m);
+  return m;
+}
+const whiskerL = makeWhisker(-1), whiskerR = makeWhisker(1);
+
+// Topi penyihir
+const hatMat = new THREE.MeshToonMaterial({ color: 0x3b2a8f, gradientMap: toonGradient });
+const brim = toon(new THREE.CylinderGeometry(0.7, 0.7, 0.07, 40), 0x3b2a8f, 0.06);
+brim.position.set(0, 0.74, 0); head.add(brim);
+const hat = toon(new THREE.ConeGeometry(0.52, 1.35, 40), 0x3b2a8f, 0.05);
+hat.position.set(0, 1.45, 0); hat.rotation.z = -0.12; head.add(hat);
+const hatMoon = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 10, 24, Math.PI * 1.5), goldMat);
+hatMoon.position.set(0.02, 1.15, 0.38); hatMoon.rotation.z = 0.6; head.add(hatMoon);
+const hatStar = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), goldMat);
+hatStar.position.set(0.17, 2.18, 0); head.add(hatStar);
+
+// Sirip dada
+function makeFin(x, z) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, 1.3, z);
+  const f = toon(new THREE.SphereGeometry(0.5, 24, 16), 0xff6b1a, 0.06);
+  f.scale.set(0.24, 0.85, 0.13); f.position.y = -0.42; pivot.add(f);
+  fish.add(pivot);
+  return pivot;
+}
+const armR = makeFin(0.7, 0.62);
+const armL = makeFin(-0.25, 0.62);
+armL.rotation.z = 0.25;
+
+// Gelembung
+const bubbles = [];
+for (let i = 0; i < 8; i++) {
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.5 }));
+  b.position.set(0.6 + Math.random() * 1.2, 2.6, 0.9 + Math.random() * 0.3);
+  b.userData.y0 = 2.6 + Math.random() * 0.4;
+  fish.add(b); bubbles.push(b);
+}
+
+// ===================================================================
+// Avatar penonton (satu karakter per username)
+// ===================================================================
+const AVATAR_TYPES = ["cat", "bunny", "blob", "chick"];
+const AVATAR_COLORS = [0xff6b6b, 0x4dabf7, 0x69db7c, 0xffd43b, 0xda77f2, 0xffa94d, 0x63e6be, 0xf783ac];
+const AVATAR_SCALE = 0.62;
+
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function buildAvatar(type, color) {
+  const g = new THREE.Group();
+  const bodyG = new THREE.Group(); g.add(bodyG);
+
+  const b = toon(new THREE.SphereGeometry(0.5, 32, 24), color, 0.07);
+  b.position.y = 0.55; b.scale.set(1, type === "blob" ? 0.85 : 1.05, 0.95); bodyG.add(b);
+
+  const face = new THREE.Group(); face.position.set(0, 0.62, 0.42); bodyG.add(face);
+  [-1, 1].forEach(s => {
+    const eye = basic(new THREE.SphereGeometry(0.075, 12, 12), 0x120a24); eye.position.set(0.17 * s, 0.05, 0.05); face.add(eye);
+    const hi = basic(new THREE.SphereGeometry(0.022, 8, 8), 0xffffff); hi.position.set(0.17 * s + 0.02, 0.08, 0.12); face.add(hi);
+    const ch = toon(new THREE.SphereGeometry(0.06, 10, 8), 0xff9ebb, 0); ch.scale.set(1.2, 0.7, 0.3); ch.position.set(0.3 * s, -0.06, 0.02); face.add(ch);
   });
-  hands.setOptions({
-    maxNumHands: 2, modelComplexity: 1,
-    minDetectionConfidence: 0.6, minTrackingConfidence: 0.5
-  });
-  hands.onResults(res => {
-    handsData = (res.multiHandLandmarks || []).map(lm => {
-      const g = classify(lm);
-      return { label: g.label, midi: g.midi, tip: { x: (1 - lm[8].x) * W, y: lm[8].y * H } };
+  const sm = basic(new THREE.TorusGeometry(0.07, 0.014, 6, 16, Math.PI), 0x120a24);
+  sm.rotation.z = Math.PI; sm.position.set(0, -0.06, 0.07); face.add(sm);
+
+  if (type !== "blob") {
+    [-1, 1].forEach(s => {
+      const foot = toon(new THREE.SphereGeometry(0.14, 12, 10), color, 0.08);
+      foot.scale.set(1, 0.6, 1.2); foot.position.set(0.2 * s, 0.07, 0.2); bodyG.add(foot);
     });
-  });
-  return true;
-}
-
-// ===== Loop utama =====
-let cameraOn = false;
-
-function loop() {
-  const desired = new Set();
-  const pressed = new Set();
-  handsData.forEach(h => {
-    if (h.midi !== null) { desired.add(h.midi); pressed.add(h.midi); }
-  });
-  if (cameraOn) syncVoices(desired);
-
-  // Gambar kamera (dicerminkan)
-  ctx.save();
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, W, H);
-  if (cameraOn && video.readyState >= 2) {
-    ctx.translate(W, 0); ctx.scale(-1, 1);
-    ctx.drawImage(video, 0, 0, W, H);
   }
-  ctx.restore();
-
-  // Tuts (menyala jika nadanya sedang dibunyikan)
-  KEYS.forEach(k => {
-    const lit = pressed.has(k.midi) || testMidi === k.midi || songMidi === k.midi;
-    ctx.fillStyle = lit ? '#ffd86b' : 'rgba(245,245,245,0.92)';
-    ctx.strokeStyle = '#222';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(k.x, k.y, k.w, k.h, 10);
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#222';
-    ctx.font = 'bold 22px sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(k.name, k.x + k.w / 2, k.y + k.h / 2);
-  });
-
-  // Titik ujung telunjuk tiap tangan
-  handsData.forEach(h => {
-    ctx.fillStyle = h.midi !== null ? '#ffd86b' : 'rgba(255,255,255,0.7)';
-    ctx.beginPath(); ctx.arc(h.tip.x, h.tip.y, 9, 0, Math.PI * 2); ctx.fill();
-  });
-
-  // Status teks
-  if (!songPlaying && testMidi === null) {
-    const gText = handsData.length
-      ? handsData.map(h => h.label).join(' + ')
-      : 'tidak ada tangan';
-    const notes = [...desired].map(nameOf).join(' ') || '-';
-    info.textContent = `Gesture: ${gText}  |  Nada: ${notes}`;
-  }
-
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
-
-// ===== Mulai kamera =====
-document.getElementById('start').onclick = async () => {
-  try {
-    await ensureAudio();
-  } catch (e) {
-    errBox.textContent = 'Error audio: ' + e.message;
-    return;
-  }
-  if (!initHands()) {
-    errBox.textContent = 'MediaPipe gagal dimuat. Periksa koneksi internet. Tes Suara dan Lagu tetap bisa dipakai.';
-    return;
-  }
-  try {
-    const cam = new Camera(video, {
-      onFrame: async () => { await hands.send({ image: video }); },
-      width: 1280, height: 720
+  if (type === "cat") {
+    [-1, 1].forEach(s => {
+      const ear = toon(new THREE.ConeGeometry(0.16, 0.32, 4), color, 0.1);
+      ear.position.set(0.3 * s, 1.07, 0); ear.rotation.z = -0.4 * s; bodyG.add(ear);
     });
-    await cam.start();
-    cameraOn = true;
-    document.getElementById('start').disabled = true;
-    errBox.textContent = '';
-  } catch (err) {
-    errBox.textContent = 'Kamera gagal dibuka: ' + err.message;
+  } else if (type === "bunny") {
+    [-1, 1].forEach(s => {
+      const ear = toon(new THREE.SphereGeometry(0.15, 14, 12), color, 0.1);
+      ear.scale.set(0.8, 2.6, 0.6); ear.position.set(0.2 * s, 1.35, 0); ear.rotation.z = -0.18 * s; bodyG.add(ear);
+    });
+  } else if (type === "blob") {
+    const stem = basic(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 6), 0x120a24); stem.position.set(0, 1.18, 0); bodyG.add(stem);
+    const tip = toon(new THREE.SphereGeometry(0.07, 10, 10), 0xfacc15, 0.1); tip.position.set(0, 1.36, 0); bodyG.add(tip);
+  } else if (type === "chick") {
+    const beak = toon(new THREE.ConeGeometry(0.07, 0.16, 10), 0xff9f1c, 0.1);
+    beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.56, 0.52); bodyG.add(beak);
+    [-1, 1].forEach(s => {
+      const w = toon(new THREE.SphereGeometry(0.14, 10, 8), color, 0.08);
+      w.scale.set(0.5, 1, 0.8); w.position.set(0.52 * s, 0.5, 0); bodyG.add(w);
+    });
+    for (let i = -1; i <= 1; i++) {
+      const t = toon(new THREE.ConeGeometry(0.05, 0.2, 6), color, 0.1);
+      t.position.set(i * 0.1, 1.1, 0); t.rotation.z = -i * 0.3; bodyG.add(t);
+    }
   }
+  return { group: g, bodyG };
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function makeLabelTexture(text) {
+  const c = document.createElement("canvas");
+  c.width = 320; c.height = 80;
+  const g = c.getContext("2d");
+  g.font = "bold 34px 'Comic Sans MS','Chalkboard SE',sans-serif";
+  const w = Math.min(300, g.measureText(text).width + 36);
+  g.fillStyle = "#fff"; g.strokeStyle = "#111"; g.lineWidth = 6;
+  roundRect(g, 160 - w / 2, 8, w, 58, 16); g.fill(); g.stroke();
+  g.fillStyle = "#111"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(text, 160, 38);
+  return new THREE.CanvasTexture(c);
+}
+
+function wrapLines(ctx, text, maxW, maxLines) {
+  const words = text.split(/\s+/);
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (ctx.measureText(test).width > maxW && line) {
+      lines.push(line); line = w;
+      if (lines.length === maxLines) return lines;
+    } else line = test;
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  return lines;
+}
+
+function makeBubbleTexture(text) {
+  const c = document.createElement("canvas");
+  c.width = 480; c.height = 160;
+  const g = c.getContext("2d");
+  const clean = (text.length > 60 ? text.slice(0, 57) + "..." : text).replace(/(\S{16})(?=\S)/g, "$1 ");
+  g.font = "bold 30px 'Comic Sans MS','Chalkboard SE',sans-serif";
+  const lines = wrapLines(g, clean, 400, 3);
+  g.fillStyle = "#fff"; g.strokeStyle = "#111"; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(205, 112); g.lineTo(236, 152); g.lineTo(262, 112); g.closePath(); g.fill(); g.stroke();
+  roundRect(g, 12, 8, 456, 108, 28); g.fill(); g.stroke();
+  g.fillStyle = "#111"; g.textAlign = "center"; g.textBaseline = "middle";
+  const lh = 34, y0 = 62 - ((lines.length - 1) * lh) / 2;
+  lines.forEach((ln, i) => g.fillText(ln, 240, y0 + i * lh));
+  return new THREE.CanvasTexture(c);
+}
+
+// Posisi tempat duduk penonton (3 baris)
+const SLOTS = [];
+[[3.7, 9, 1.1], [5.0, 8, 1.0], [6.3, 7, 0.85]].forEach(([z, n, step]) => {
+  for (let i = 0; i < n; i++) SLOTS.push(new THREE.Vector3((i - (n - 1) / 2) * step, 0, z));
+});
+const slotOwner = new Array(SLOTS.length).fill(null);
+const viewers = new Map();
+
+function ensureViewer(user) {
+  let a = viewers.get(user);
+  if (a && !a.leaving) { a.lastSeen = Date.now(); return a; }
+
+  let slot = slotOwner.findIndex(o => !o);
+  if (slot < 0) {
+    let oldest = null;
+    viewers.forEach(v => {
+      if (v.leaving || v.user === patientUser) return;
+      if (!oldest || v.lastSeen < oldest.lastSeen) oldest = v;
+    });
+    if (oldest) { slot = oldest.slot; removeViewer(oldest); } else slot = 0;
+  }
+  slotOwner[slot] = user;
+
+  const h = hashStr(user);
+  const { group, bodyG } = buildAvatar(AVATAR_TYPES[h % AVATAR_TYPES.length], AVATAR_COLORS[(h >> 3) % AVATAR_COLORS.length]);
+  group.position.copy(SLOTS[slot]);
+  group.scale.setScalar(0.001);
+  scene.add(group);
+
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabelTexture(shortName(user)), transparent: true, depthTest: false }));
+  label.scale.set(2.4, 0.6, 1); label.position.set(0, 1.55, 0); label.renderOrder = 10; group.add(label);
+
+  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, opacity: 0 }));
+  bubble.scale.set(3.6, 1.2, 1); bubble.position.set(0, 2.75, 0); bubble.renderOrder = 11; bubble.visible = false; group.add(bubble);
+
+  a = {
+    user, group, bodyG, label, bubble, slot,
+    target: SLOTS[slot].clone(), jumpT: 0.5, bubbleT: 0, lastBubble: 0,
+    lastSeen: Date.now(), spawnT: 0, scaleF: 1, leaving: false, phase: Math.random() * 6
+  };
+  group.userData.viewer = a;
+  viewers.set(user, a);
+
+  const p = toScreenObj(group);
+  sfx("POP!", p.x, p.y - 120, "#86efac");
+  if (WELCOME_NEW && !busy && queue.length === 0 && Date.now() - lastWelcome > 7000) {
+    lastWelcome = Date.now();
+    setMood("happy", 2);
+    speak(`Selamat datang, ${shortName(user)}!`, shortName(user));
+  }
+  return a;
+}
+
+function removeViewer(a) {
+  a.leaving = true;
+  if (slotOwner[a.slot] === a.user) slotOwner[a.slot] = null;
+}
+
+function showViewerBubble(a, text) {
+  const now = Date.now();
+  a.jumpT = 0.5;
+  if (now - a.lastBubble < 700) return;
+  a.lastBubble = now;
+  if (a.bubble.material.map) a.bubble.material.map.dispose();
+  a.bubble.material.map = makeBubbleTexture(text);
+  a.bubble.material.needsUpdate = true;
+  a.bubble.visible = true;
+  a.bubbleT = 5;
+}
+
+// ===================================================================
+// Utilitas layar
+// ===================================================================
+const _v = new THREE.Vector3();
+function toScreenObj(obj) {
+  obj.getWorldPosition(_v);
+  _v.project(camera);
+  return { x: (_v.x * 0.5 + 0.5) * window.innerWidth, y: (-_v.y * 0.5 + 0.5) * window.innerHeight };
+}
+
+function setMood(m, seconds) { mood = m; moodT = seconds; }
+
+// ===================================================================
+// Interaksi: klik dan arah mouse
+// ===================================================================
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2(0, 0);
+let mouseMovedAt = 0;
+
+function pickTarget(ev) {
+  mouse.x = (ev.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(ev.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const results = [];
+  const hf = raycaster.intersectObject(fish, true);
+  if (hf.length) results.push({ kind: "fish", d: hf[0].distance });
+  const hb = raycaster.intersectObject(crystal, false);
+  if (hb.length) results.push({ kind: "ball", d: hb[0].distance });
+  const groups = [...viewers.values()].filter(v => !v.leaving).map(v => v.group);
+  const ha = raycaster.intersectObjects(groups, true);
+  for (const h of ha) {
+    let o = h.object;
+    while (o && !(o.userData && o.userData.viewer)) o = o.parent;
+    if (o) { results.push({ kind: "viewer", d: h.distance, viewer: o.userData.viewer }); break; }
+  }
+  results.sort((a, b) => a.d - b.d);
+  return results[0] || null;
+}
+
+renderer.domElement.addEventListener("pointermove", ev => {
+  mouse.x = (ev.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(ev.clientY / window.innerHeight) * 2 + 1;
+  mouseMovedAt = Date.now();
+  renderer.domElement.style.cursor = pickTarget(ev) ? "pointer" : "default";
+});
+
+renderer.domElement.addEventListener("pointerdown", ev => {
+  const hit = pickTarget(ev);
+  if (!hit) return;
+  lastViewerActivity = Date.now();
+  if (hit.kind === "fish") {
+    pokeT = 0.6; setMood("surprised", 1.2); focusFlash();
+    sfx("HIH!", ev.clientX, ev.clientY - 40, "#fca5a5");
+    if (queue.length < 2) speak(pick(DATA.poke));
+  } else if (hit.kind === "ball") {
+    flashT = 1; setMood("think", 2);
+    sfx("ZZZAP!", ev.clientX, ev.clientY - 40, "#c4b5fd");
+    if (queue.length < 2) speak(pick(DATA.umum));
+  } else if (hit.kind === "viewer") {
+    hit.viewer.jumpT = 0.5;
+    lookUser = hit.viewer.user; lookT = 3;
+    sfx("HAI!", ev.clientX, ev.clientY - 40, "#86efac");
+  }
+});
+
+// ===================================================================
+// Animasi
+// ===================================================================
+const clock = new THREE.Clock();
+let blinkT = 0, nextBlink = 2 + Math.random() * 2;
+const lerp = THREE.MathUtils.lerp;
+const _fishLook = new THREE.Vector3();
+
+function moodParams(sleepy) {
+  if (mood === "surprised") return { eye: 1.3, eyeY: 1.3, brow: 0.1, rot: 0, smile: false, mouth: 1.3 };
+  if (mood === "happy") return { eye: 1, eyeY: 0.55, brow: 0.05, rot: 0.2, smile: true, mouth: 0 };
+  if (mood === "think") return { eye: 1, eyeY: 1, brow: 0.06, rot: -0.3, smile: false, mouth: 0.4 };
+  if (sleepy) return { eye: 1, eyeY: 0.18, brow: -0.03, rot: 0, smile: false, mouth: 0.35 };
+  return { eye: 1, eyeY: 1, brow: 0, rot: 0, smile: true, mouth: 0 };
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  wakeT = Math.max(0, wakeT - dt);
+  flashT = Math.max(0, flashT - dt * 0.8);
+  pokeT = Math.max(0, pokeT - dt);
+  if (moodT > 0) { moodT -= dt; if (moodT <= 0) mood = "idle"; }
+  if (patientT > 0) { patientT -= dt; if (patientT <= 0) patientUser = null; }
+  if (lookT > 0) { lookT -= dt; if (lookT <= 0) lookUser = null; }
+
+  // Bola kristal
+  crystal.position.y = 1.6 + Math.sin(t * 1.3) * 0.06;
+  crystalOutline.position.y = crystal.position.y;
+  core.position.y = crystal.position.y;
+  core.rotation.y += dt * 0.6;
+  orbit.rotation.y += dt * 0.35;
+  orbit.rotation.x = Math.sin(t * 0.4) * 0.2;
+  glow.material.opacity = 0.45 + Math.sin(t * 2) * 0.08 + flashT * 0.5;
+  crystal.material.emissiveIntensity = 0.6 + flashT * 1.4 + (speaking ? 0.4 * Math.abs(Math.sin(t * 10)) : 0);
+  ballLight.intensity = 2.4 + flashT * 3 + (speaking ? 0.6 * Math.abs(Math.sin(t * 9)) : 0);
+  seat.material.opacity = 0.35 + Math.sin(t * 2.2) * 0.15 + (patientUser ? 0.3 : 0);
+  seatFill.material.opacity = patientUser ? 0.45 : 0.25;
+  moonGlow.material.opacity = 0.5 + Math.sin(t * 0.7) * 0.1;
+
+  // Kartu tarot mengorbit bola
+  cards.forEach((c, i) => {
+    const a = t * 0.5 + i * (Math.PI * 2 / 3);
+    c.position.set(BALL_POS.x + Math.cos(a) * 1.8, 1.9 + Math.sin(t * 1.2 + i) * 0.18, BALL_POS.z + Math.sin(a) * 1.8);
+    c.lookAt(camera.position);
+    c.rotation.z = Math.sin(t + i) * 0.2;
+  });
+
+  // Asap
+  smokes.forEach(s => {
+    const u = s.userData;
+    const p = ((t * u.speed + u.phase) % 3) / 3;
+    s.position.set(BALL_POS.x + u.base * 0.8 + Math.sin(t * 0.6 + u.phase) * 0.25, 0.3 + p * 3.2, BALL_POS.z + Math.cos(t * 0.5 + u.phase) * 0.25);
+    s.scale.setScalar(0.6 + p * 2.6);
+    s.material.opacity = 0.32 * Math.sin(p * Math.PI);
+  });
+
+  // Lilin
+  candles.forEach((c, i) => {
+    const f = 1 + Math.sin(t * 13 + i * 2) * 0.12 + Math.random() * 0.05;
+    c.flame.scale.set(f, f, f);
+    c.light.intensity = 1.2 + Math.sin(t * 11 + i) * 0.2 + Math.random() * 0.15;
+  });
+
+  // ----- Ikan peramal -----
+  const sleepy = (Date.now() - lastViewerActivity > 60000) && !speaking && !busy;
+  const mp = moodParams(sleepy);
+
+  fish.position.y = (wakeT > 0 ? Math.abs(Math.sin(wakeT * 9)) * 0.3 : 0) + 0.15 + Math.sin(t * 1.5) * 0.12;
+  const squish = Math.sin((pokeT / 0.6) * Math.PI) * (pokeT > 0 ? 1 : 0);
+  fish.scale.set(1.15 * (1 + squish * 0.22), 1.15 * (1 - squish * 0.28), 1.15);
+  fish.rotation.y = 0.3 + Math.sin(t * 0.6) * 0.06;
+
+  head.rotation.z = Math.sin(t * 0.8) * 0.05 + (mood === "think" ? 0.12 : 0);
+  head.rotation.y = Math.sin(t * 0.5) * 0.12 + (speaking ? 0.1 : 0);
+  tail.rotation.y = Math.sin(t * (speaking ? 7 : 4)) * 0.3;
+
+  // Sirip dada: melambai saat bicara atau dicolek
+  armR.rotation.z = lerp(armR.rotation.z, speaking ? -1.2 + Math.sin(t * 8) * 0.15 : (pokeT > 0 ? -1.4 : 0.15), 0.12);
+  armR.rotation.x = lerp(armR.rotation.x, speaking ? -0.4 + Math.sin(t * 7) * 0.2 : 0, 0.1);
+  armL.rotation.z = lerp(armL.rotation.z, mood === "happy" ? 1.2 + Math.sin(t * 9) * 0.2 : 0.25, 0.12);
+
+  // Kumis bergoyang
+  whiskerL.rotation.z = Math.sin(t * 2.2) * 0.08;
+  whiskerR.rotation.z = -Math.sin(t * 2.2 + 1) * 0.08;
+
+  // Kedip
+  nextBlink -= dt;
+  if (nextBlink <= 0) { blinkT = 0.14; nextBlink = 2 + Math.random() * 3; }
+  blinkT = Math.max(0, blinkT - dt);
+  const blink = blinkT > 0 ? 0.1 : 1;
+
+  [eyeL, eyeR].forEach(e => {
+    e.eye.scale.x = lerp(e.eye.scale.x, mp.eye, 0.2);
+    e.eye.scale.y = lerp(e.eye.scale.y, mp.eyeY * blink, 0.35);
+  });
+  browL.position.y = lerp(browL.position.y, 0.42 + mp.brow, 0.2);
+  browR.position.y = lerp(browR.position.y, 0.42 + mp.brow, 0.2);
+  browL.rotation.z = lerp(browL.rotation.z, mp.rot, 0.2);
+  browR.rotation.z = lerp(browR.rotation.z, -mp.rot, 0.2);
+  cheekL.scale.x = cheekR.scale.x = 1.2 + (mood === "happy" ? 0.5 : 0) + Math.sin(t * 2) * 0.05;
+
+  // Mulut
+  if (speaking) {
+    mouth.visible = true; smile.visible = false;
+    mouth.scale.set(1, 0.5 + Math.abs(Math.sin(t * 18)) * 1.2, 0.5);
+  } else if (mp.mouth > 0) {
+    mouth.visible = true; smile.visible = false;
+    mouth.scale.set(0.8, mp.mouth, 0.5);
+  } else {
+    mouth.visible = false; smile.visible = mp.smile;
+  }
+
+  // Arah pandang pupil: ke pasien/penonton yang diklik, atau mengikuti mouse
+  let lx = 0, ly = 0;
+  const focusUser = lookUser || patientUser;
+  const fv = focusUser ? viewers.get(focusUser) : null;
+  if (fv) {
+    fishHead.getWorldPosition(_fishLook);
+    const dx = fv.group.position.x - _fishLook.x;
+    lx = Math.max(-1, Math.min(1, dx / 5));
+    ly = -0.4;
+  } else if (Date.now() - mouseMovedAt < 4000) {
+    lx = mouse.x; ly = mouse.y * 0.6;
+  } else {
+    lx = Math.sin(t * 0.4) * 0.4;
+  }
+  [eyeL, eyeR].forEach(e => {
+    e.pupilG.position.x = lerp(e.pupilG.position.x, lx * 0.07, 0.15);
+    e.pupilG.position.y = lerp(e.pupilG.position.y, ly * 0.06, 0.15);
+  });
+
+  tailFin.rotation.z = Math.PI / 2;
+  bubbles.forEach((b, i) => {
+    const p = (t * 0.3 + i * 0.13) % 1;
+    b.position.y = b.userData.y0 + p * 2.6;
+    b.material.opacity = 0.5 * (1 - p);
+  });
+
+  // Zzz saat ikan mengantuk
+  if (sleepy && t - lastZzz > 6) {
+    lastZzz = t;
+    const p = toScreenObj(fishHead);
+    sfx("Zzz...", p.x + 80, p.y - 100, "#bae6fd");
+  }
+
+  // Balon bicara mengikuti posisi mulut ikan
+  const mp2 = toScreenObj(fishHead);
+  const bEl = $("bubble");
+  const bw = bEl.offsetWidth || 520, bh = bEl.offsetHeight || 120;
+  const left = Math.max(10, Math.min(window.innerWidth - bw - 20, mp2.x + 120));
+  const bottomY = Math.max(bh + 70, mp2.y - 130);
+  bEl.style.left = left + "px";
+  bEl.style.bottom = (window.innerHeight - bottomY) + "px";
+
+  // ----- Avatar penonton -----
+  viewers.forEach(a => {
+    if (a.leaving) {
+      a.scaleF -= dt * 3;
+      if (a.scaleF <= 0) {
+        scene.remove(a.group);
+        viewers.delete(a.user);
+        return;
+      }
+    }
+    a.spawnT = Math.min(1, a.spawnT + dt * 3);
+    const c1 = 1.70158, c3 = c1 + 1, x = a.spawnT - 1;
+    const pop = a.spawnT >= 1 ? 1 : 1 + c3 * x * x * x + c1 * x * x; // easeOutBack
+    const isPatient = a.user === patientUser && !a.leaving;
+    const tgt = isPatient ? PATIENT_POS : SLOTS[a.slot];
+    a.target.copy(tgt);
+
+    const dx = tgt.x - a.group.position.x, dz = tgt.z - a.group.position.z;
+    const moving = Math.hypot(dx, dz) > 0.08;
+    const k = Math.min(1, dt * 3);
+    a.group.position.x += dx * k;
+    a.group.position.z += dz * k;
+
+    a.jumpT = Math.max(0, a.jumpT - dt);
+    const jump = a.jumpT > 0 ? Math.sin((1 - a.jumpT / 0.5) * Math.PI) * 0.55 : 0;
+    const hop = moving ? Math.abs(Math.sin(t * 12)) * 0.18 : 0;
+    a.group.position.y = jump + hop + Math.sin(t * 2 + a.phase) * 0.03;
+
+    a.group.scale.setScalar(AVATAR_SCALE * Math.max(0.001, pop) * Math.max(0, a.scaleF));
+    a.group.rotation.y = lerp(a.group.rotation.y, isPatient ? -0.55 : Math.sin(t * 0.8 + a.phase) * 0.12, 0.1);
+    a.bodyG.scale.y = 1 + Math.sin(t * 3 + a.phase) * 0.025 - (a.jumpT > 0.38 ? 0.08 : 0);
+    a.bodyG.rotation.z = isPatient && speaking ? Math.sin(t * 6) * 0.06 : 0;
+
+    if (a.bubbleT > 0) {
+      a.bubbleT -= dt;
+      a.bubble.material.opacity = Math.min(1, a.bubbleT * 2);
+      if (a.bubbleT <= 0) a.bubble.visible = false;
+    }
+  });
+
+  // Kamera melayang pelan
+  camera.position.x = Math.sin(t * 0.2) * 0.4;
+  camera.position.y = 3.4 + Math.sin(t * 0.3) * 0.1;
+  camera.lookAt(0, 1.6, 0);
+
+  renderer.render(scene, camera);
+}
+animate();
+
+// ===================================================================
+// Simulator, tombol, dan mulai
+// ===================================================================
+$("simSend").onclick = () => {
+  handleComment($("simUser").value.trim() || "Penonton", $("simText").value);
+  $("simText").value = "";
+};
+$("simText").addEventListener("keydown", e => { if (e.key === "Enter") $("simSend").click(); });
+
+const FAKE_NAMES = ["Budi", "Sari", "Andi", "Rina", "Dewi", "Joko", "Maya", "Tono", "Lala", "Rafi", "Nina", "Bagas"];
+const FAKE_COMMENTS = ["halo kak!", "wkwkwk", "LANJUT", "KOK BISA", "PERCAYA", "❤️❤️", "seru banget", "kapan giliranku?"];
+let fakeN = 0;
+$("simRandom").onclick = () => {
+  const name = pick(FAKE_NAMES) + (++fakeN);
+  const d = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
+  const m = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
+  handleComment(name, Math.random() < 0.5 ? `${pick(FAKE_NAMES)} ${d}-${m}` : pick(FAKE_COMMENTS));
+};
+
+function toggleSound() {
+  soundOn = !soundOn;
+  if (!soundOn && "speechSynthesis" in window) speechSynthesis.cancel();
+  if (!soundOn && currentAudio) currentAudio.pause();
+  $("soundBtn").textContent = soundOn ? "🔊" : "🔇";
+}
+$("soundBtn").onclick = toggleSound;
+
+document.addEventListener("keydown", e => {
+  if (document.activeElement.tagName === "INPUT") return;
+  if (e.key === "m" || e.key === "M") toggleSound();
+  if (e.key === "h" || e.key === "H") $("panel").classList.toggle("hidden");
+});
+
+// Terhubung ke komentar TikTok lewat server.cjs (hanya jika dibuka via http)
+if (location.protocol.startsWith("http")) {
+  const es = new EventSource("/events");
+  es.onmessage = e => {
+    try {
+      const d = JSON.parse(e.data);
+      handleComment(d.user, d.comment);
+    } catch (_) {}
+  };
+}
+
+renderLeaderboard();
+$("start").onclick = () => {
+  loadVoice();
+  $("start").classList.add("hidden");
+  speak(pick(DATA.idle));
 };
 </script>
 </body>
